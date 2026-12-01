@@ -9,6 +9,7 @@ import PushSubscriptionPrompt from "@/components/tickets/PushSubscriptionPrompt"
 import BandeauHorsLigne from "@/components/tickets/BandeauHorsLigne";
 import NavPendingLink from "@/components/ui/NavPendingLink";
 import NavigationTracker from "@/components/ui/NavigationTracker";
+import BandeauVoirComme from "@/components/ui/BandeauVoirComme";
 import { Gauge,
   Settings, LogOut, Menu, X, Shield,
   LayoutDashboard, FileText, Plus, BarChart3,
@@ -97,9 +98,11 @@ interface Props {
   isSuperAdmin: boolean;
   role: string | null;
   initialActiveModuleKeys: string[];
+  /** Aperçu « Voir comme » en cours. */
+  apercu?: { nom: string; fonction: string | null } | null;
 }
 
-export default function AdminShell({ children, commune, isSuperAdmin, role, initialActiveModuleKeys }: Props) {
+export default function AdminShell({ children, commune, isSuperAdmin, role, initialActiveModuleKeys, apercu }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const [activeModuleKeys] = useState<string[]>(initialActiveModuleKeys);
@@ -121,6 +124,7 @@ export default function AdminShell({ children, commune, isSuperAdmin, role, init
   }, [activeModuleKeys, role, isSuperAdmin]);
 
   async function handleLogout() {
+    if (apercu) await fetch("/api/voir-comme", { method: "DELETE" }).catch(() => null);
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/auth/login");
@@ -281,6 +285,7 @@ export default function AdminShell({ children, commune, isSuperAdmin, role, init
       )}
       <NavigationTracker />
       <div className="civiq-content">
+        {apercu && <BandeauVoirComme nom={apercu.nom} fonction={apercu.fonction} />}
         {/* Lot 3 : file des signalements créés hors ligne (envoi automatique) */}
         {(activeModuleKeys.includes("tickets") || isSuperAdmin) && <BandeauHorsLigne />}
         {children}

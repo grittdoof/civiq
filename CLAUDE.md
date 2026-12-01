@@ -1300,3 +1300,29 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 - Un antivirus qui exécute le JavaScript des pages (rare : bac à sable de certaines passerelles) pourrait enregistrer une réponse ; l'élu peut la corriger depuis la même page.
 - Le lieu « Salle du » de la séance du 30/11 reste à corriger par la mairie (nouvel écran), avec envoi de la convocation modifiée.
 - Non traité : un annuaire du conseil municipal défini en amont des commissions (proposé à part).
+
+## Session 35 — Tickets : services de Châteauneuf, matrice des agents, « Voir comme » (2026-12-01)
+
+### Prompt de départ
+> « Le service technique de Châteauneuf a accès à tous les tickets ; depuis la mise à jour, tous les tickets sont sans service. » → puis « en tant que super-admin et maire, voir ce que peut voir tel compte (ex. Aurélien Fortin) ».
+
+### Données corrigées en production (sans code, validé par l'utilisateur)
+- **Cause** : Châteauneuf avait la matrice « compatibilité » posée par la migration 058 (toutes les fonctions voient toute la commune) et 121 tickets sur 128 sans service (services créés le 10/11, après les tickets ; beaucoup de catégories sans service par défaut).
+- Rattachement par sujet : 90 → Services Techniques, 31 → Administration générale (rendez-vous, demandes administratives, salles, voisinage, fibre). N° 82 passé en **confidentiel**. Service par défaut posé sur 9 catégories racines (techniques → Services Techniques ; Sécurité, Autre → Administration générale).
+- Membres : Aurélien Fortin → Services Techniques, Claire Bougie → Périscolaire.
+- Matrice de Châteauneuf : **agent → « Son service »** (créer, commenter ; modifier / assigner / clôturer si assigné) ; **autre → « Rien »**. Adjoints, conseillers, accueil, responsable de service laissés sur « Toute la commune » (choix de l'utilisateur).
+- Journal : `tickets.rattachement_services`, `tickets.matrice`.
+
+### « Voir comme » (aperçu en lecture seule)
+- Périmètre choisi : **signalements + menu** ; le reste de l'application reste celui du compte réel (le bandeau le dit). Accès : super-admin (tout compte admin/éditeur) et **administrateurs de commune** (comptes de leur commune) ; jamais un super-admin, un lecteur ou soi-même (`lib/voir-comme-regle.ts`, testé).
+- Entrées : « Voir les tickets comme… » dans `/admin/tickets/parametres` ; bouton « Voir comme » par compte dans `/super-admin/communes/[id]`. `POST|DELETE /api/voir-comme` (cookie httpOnly `civiq_voir_comme` = id du compte, 2 h, revalidé à chaque requête ; début journalisé `voir_comme.debut`).
+- `lib/voir-comme.ts` : `lireApercu`, `getAuthContextVu`, `requireCommuneVu`, `isModuleActiveVu`, `modulesDe`. Toutes les pages `/admin/tickets/**`, `/admin/accueil`, `/api/tickets/pdf(-options)` et `chargerSpectateur` les utilisent. Le layout admin affiche le menu du compte regardé et `BandeauVoirComme` (Quitter l'aperçu).
+- **Lecture seule à deux niveaux** : `Spectateur.apercu` → aucune action (`peutAgir`, `peutCreer`, `peutPrendreEnCharge`, `assignationAutorisee`) ; le middleware refuse toute requête non GET (API et actions serveur) tant que le cookie est présent, sauf `/api/voir-comme`. Un aperçu ne crée pas de ligne « a consulté » au nom de la personne regardée.
+
+### ⚠ Middleware jamais exécuté jusqu'ici
+`middleware.ts` était à la racine alors que l'application est dans `src/` : Next.js l'ignorait (manifeste vide, aucune compilation). Déplacé en **`src/middleware.ts`** : la gestion des cookies Supabase, `x-pathname`, la redirection des non-connectés de `/admin` et des non-super-admins de `/super-admin`, et le renvoi des connectés depuis les pages d'authentification s'appliquent désormais réellement. Le matcher couvre aussi `/api/:path*` (contrôle de l'aperçu seulement : retour immédiat sans appel Supabase pour les autres API).
+
+### Points d'attention
+- Toute nouvelle page ou lecture du module Tickets passe par `requireCommuneVu` / `chargerSpectateur` (sinon l'aperçu montre les données du compte réel).
+- Le middleware est désormais actif : toute modification doit être vérifiée (boucle `/admin/onboarding`, cookies de session).
+- Tests : `tests/unit/voir-comme.test.ts` (6) → 380 ✓ ; `tsc` 0 ; `next build` OK ; blocage des écritures vérifié en local (403 avec cookie, 401 sans).

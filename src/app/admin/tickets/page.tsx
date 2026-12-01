@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Plus, Map as MapIcon, BarChart3, Printer, Settings, Search, BellRing } from "lucide-react";
 import { dateDeclenchement, estRappelProgramme, formatJour } from "@/lib/tickets/rappels";
-import { requireCommune } from "@/lib/auth-helpers";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
 import { listTickets } from "@/lib/tickets/queries";
 import { droitsSurTicket, fonctionDe, peutCreer, valeurAction } from "@/lib/tickets/droits";
 import { listerCategories } from "@/lib/tickets/categories-server";
@@ -15,7 +15,7 @@ import { createServiceClient } from "@/lib/supabase-server";
 import { chargerSpectateur, versDroits } from "@/lib/tickets/droits-server";
 import { urlPhoto } from "@/lib/tickets/pieces";
 import { STATUT_LABELS, type TicketWithRelations } from "@/lib/tickets/types";
-import { isModuleActive } from "@/lib/module-guard";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import TicketsRealtime from "@/components/tickets/TicketsRealtime";
 import LigneIntervention, { type DonneesLigne } from "@/components/tickets/LigneIntervention";
 

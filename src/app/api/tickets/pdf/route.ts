@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { getAuthContext } from "@/lib/auth-helpers";
-import { isModuleActive } from "@/lib/module-guard";
+import { getAuthContextVu as getAuthContext } from "@/lib/voir-comme";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import { createServiceClient } from "@/lib/supabase-server";
 import { listTickets, getPhotoSignedUrl } from "@/lib/tickets/queries";
 import { chargerSpectateur } from "@/lib/tickets/droits-server";

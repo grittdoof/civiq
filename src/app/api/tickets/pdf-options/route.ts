@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/auth-helpers";
+import { getAuthContextVu as getAuthContext } from "@/lib/voir-comme";
 import { chargerSpectateur, filtrerVisibles } from "@/lib/tickets/droits-server";
-import { isModuleActive } from "@/lib/module-guard";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import { createServiceClient } from "@/lib/supabase-server";
 
 // ═══════════════════════════════════════════════════════════════
