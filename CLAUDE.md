@@ -1326,3 +1326,7 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 - Toute nouvelle page ou lecture du module Tickets passe par `requireCommuneVu` / `chargerSpectateur` (sinon l'aperçu montre les données du compte réel).
 - Le middleware est désormais actif : toute modification doit être vérifiée (boucle `/admin/onboarding`, cookies de session).
 - Tests : `tests/unit/voir-comme.test.ts` (6) → 380 ✓ ; `tsc` 0 ; `next build` OK ; blocage des écritures vérifié en local (403 avec cookie, 401 sans).
+
+### Itération (même session) — vue des agents, carte
+- **Arrivée des agents sur « Mon service »** (avant : « À moi », 2 tickets seulement pour un agent) ; « Mon service » inclut aussi les tickets qui lui sont assignés hors de son service. Agent sans service : repli sur « À moi ».
+- **Carte** : pas de fuite — un agent n'y voit que les tickets visibles (Services Techniques : 96 = 17 ouverts + 79 clôturés, sur 128 à la mairie). Filtre « Tous » renommé « Ouverts et clôturés » ; compteur « N géolocalisés sur M que vous pouvez voir ».

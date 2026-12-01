@@ -29,14 +29,15 @@ export function libelleVue(v: Vue, fonction: Fonction): string {
 const DIRECTION: Fonction[] = ["maire", "dgs", "secretaire", "dst"];
 
 /**
- * Page d'arrivée : agent → ses interventions, responsable → son service,
+ * Page d'arrivée : agent et responsable → leur service (leurs propres
+ * tickets compris, pour ne rien oublier),
  * adjoint → sa délégation, accueil / conseiller → ses demandes, maire et
  * direction → tableau de bord. Sans module Tickets : tableau de bord.
  */
 export function pageAccueil(opts: { role: string | null; fonction: Fonction; ticketsActif: boolean }): string {
   if (!opts.ticketsActif || opts.role === "super_admin" || DIRECTION.includes(opts.fonction)) return "/admin/dashboard";
   switch (opts.fonction) {
-    case "agent": return "/admin/tickets?vue=moi";
+    case "agent":
     case "responsable_service":
     case "adjoint": return "/admin/tickets?vue=service";
     case "accueil":
@@ -61,8 +62,7 @@ export function vuesDisponibles(opts: { role: string | null; ligne: LigneMatrice
 /** Vue par défaut d'une fonction, parmi celles disponibles. */
 export function vueParDefaut(fonction: Fonction, vues: Vue[]): Vue {
   const prefere: Vue = DIRECTION.includes(fonction) ? "tous"
-    : fonction === "agent" ? "moi"
-    : fonction === "responsable_service" || fonction === "adjoint" ? "service"
+    : fonction === "agent" || fonction === "responsable_service" || fonction === "adjoint" ? "service"
     : fonction === "accueil" || fonction === "conseiller" ? "demandes"
     : "tous";
   return vues.includes(prefere) ? prefere : vues[0] ?? "moi";
@@ -93,7 +93,8 @@ export function filtrerVue<T extends LigneIntervention>(
 ): T[] {
   switch (vue) {
     case "moi": return tickets.filter((t) => estAMoi(t, userId));
-    case "service": return tickets.filter((t) => !!t.service_id && services.has(t.service_id));
+    // Les tickets du service, plus ceux qui lui sont assignés ailleurs : rien n'échappe à la vue.
+    case "service": return tickets.filter((t) => (!!t.service_id && services.has(t.service_id)) || estAMoi(t, userId));
     case "non_assignes": return tickets.filter((t) => !t.assigne_a && (t.assignee_ids ?? []).length === 0);
     case "demandes": return tickets.filter((t) => t.created_by === userId);
     default: return tickets;

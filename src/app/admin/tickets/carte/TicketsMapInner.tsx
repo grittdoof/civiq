@@ -25,7 +25,7 @@ interface Props {
 }
 
 const FILTERS: Array<{ value: "tous" | "urgents" | "ouverts" | "clos"; label: string }> = [
-  { value: "tous", label: "Tous" },
+  { value: "tous", label: "Ouverts et clôturés" },
   { value: "ouverts", label: "Ouverts" },
   { value: "urgents", label: "Urgents" },
   { value: "clos", label: "Clos" },

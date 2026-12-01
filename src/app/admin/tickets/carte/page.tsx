@@ -50,7 +50,7 @@ export default async function TicketsMapPage() {
         <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
           <h1 className="civiq-page-title" style={{ margin: 0 }}>Carte des tickets</h1>
           <span style={{ fontSize: 12, color: "var(--fg-muted)" }}>
-            {geoTickets.length} géolocalisé{geoTickets.length > 1 ? "s" : ""} · {tickets.length} total
+            {geoTickets.length} géolocalisé{geoTickets.length > 1 ? "s" : ""} sur {tickets.length} que vous pouvez voir
           </span>
         </div>
         <Link href="/admin/tickets" className="civiq-btn civiq-btn-outline civiq-btn-sm">
