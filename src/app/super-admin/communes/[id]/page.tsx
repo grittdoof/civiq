@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import CommuneLogoUpload from "@/components/commune/CommuneLogoUpload";
 import MatriceTicketsEditor from "@/components/tickets/MatriceTicketsEditor";
+import { VoirCommeBouton } from "@/components/ui/VoirComme";
 import {
   ArrowLeft, Boxes, Users, FileText, Activity, Trash2,
   X, UserPlus, Mail, Copy, Check,
@@ -448,7 +449,10 @@ export default function CommuneDetailPage() {
                           {u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "Jamais"}
                         </td>
                         <td style={{ padding: "12px 14px" }}>
-                          <div style={{ display: "flex", gap: 4 }}>
+                          <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                            {(u.role === "admin" || u.role === "editor") && (
+                              <VoirCommeBouton profileId={u.id} nom={u.full_name || "ce compte"} />
+                            )}
                             <button type="button" onClick={() => detachUser(u.id)} disabled={isBusy} className="civiq-icon-btn" title="Retirer de la commune">
                               <X size={14} />
                             </button>

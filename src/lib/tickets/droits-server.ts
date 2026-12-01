@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { getAuthContext } from "@/lib/auth-helpers";
+import { lireApercu, getAuthContextVu } from "@/lib/voir-comme";
 import { writeAudit } from "@/lib/audit";
 import { createServiceClient } from "@/lib/supabase-server";
 import {
@@ -20,8 +20,9 @@ type Service = Awaited<ReturnType<typeof createServiceClient>>;
 
 /** Spectateur courant (une seule lecture par requête). */
 export const chargerSpectateur = cache(async (): Promise<Spectateur | null> => {
-  const ctx = await getAuthContext();
+  const ctx = await getAuthContextVu();
   if (!ctx) return null;
+  const apercu = !!(await lireApercu());
   const service = await createServiceClient();
   const { data: profil } = await service
     .from("profiles").select("job_title").eq("id", ctx.userId).maybeSingle();
@@ -43,7 +44,7 @@ export const chargerSpectateur = cache(async (): Promise<Spectateur | null> => {
     ligne = row ? normaliserLigne(row) : null;
     services = new Set((membres ?? []).map((m) => m.service_id as string));
   }
-  return { id: ctx.userId, role: ctx.role, communeId: ctx.communeId, ligne, services };
+  return { id: ctx.userId, role: ctx.role, communeId: ctx.communeId, ligne, services, apercu };
 });
 
 export interface LiensTicket { assignes: string[]; destinataires: string[] }
@@ -122,7 +123,8 @@ export async function journaliserConsultation(
   t: { id: string; numero: number; commune_id: string; confidentialite?: string | null },
   s: Spectateur,
 ): Promise<void> {
-  if (!estSensible(t)) return;
+  // Un aperçu n'est pas une consultation de la personne regardée.
+  if (s.apercu || !estSensible(t)) return;
   const service = await createServiceClient();
   const debutJour = new Date();
   debutJour.setUTCHours(0, 0, 0, 0);

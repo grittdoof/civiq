@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { requireCommune } from "@/lib/auth-helpers";
-import { isModuleActive } from "@/lib/module-guard";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
+import { VoirCommeListe } from "@/components/ui/VoirComme";
 import { createServiceClient } from "@/lib/supabase-server";
 import { listerEquipe, listerServices, rattachementsPossibles } from "@/lib/tickets/services-server";
 import RattacherServices from "@/components/tickets/RattacherServices";
@@ -64,6 +65,17 @@ export default async function ParametresTicketsPage() {
       <section style={{ marginBottom: 28 }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 12px" }}>Services et membres</h2>
         <ServicesEditor initial={services} equipe={equipe} />
+      </section>
+
+      <section style={{ marginBottom: 28 }}>
+        <h2 style={{ fontSize: 16, fontWeight: 600, margin: "0 0 4px" }}>Voir les tickets comme…</h2>
+        <p style={{ fontSize: 13.5, color: "var(--fg-muted)", margin: "0 0 12px", lineHeight: 1.55 }}>
+          Affiche les tickets et le menu exactement comme cette personne les voit, sans rien pouvoir modifier.
+        </p>
+        <VoirCommeListe personnes={equipe.filter((p) => p.id !== ctx.userId).map((p) => ({
+          id: p.id, full_name: p.full_name,
+          fonction: FONCTIONS_MATRICE.find((f) => f.fonction === fonctionDe(p.job_title))?.libelle ?? null,
+        }))} />
       </section>
 
       <section style={{ marginBottom: 28 }}>

@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import AdminShell from "./AdminShell";
 import { createClient, createServiceClient } from "@/lib/supabase-server";
+import { lireApercu, modulesDe } from "@/lib/voir-comme";
+import { FONCTIONS_MATRICE, fonctionDe } from "@/lib/tickets/droits";
 
 // ═══════════════════════════════════════════════════════════════
 // /admin/** — Server-side guard
@@ -70,6 +72,23 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ]);
     const disabled = new Set((overrides ?? []).filter((o) => o.enabled === false).map((o) => o.module_id));
     modules = (cm ?? []).map((c) => c.module_id).filter((id) => !disabled.has(id));
+  }
+
+  // Aperçu « Voir comme » : menu du compte regardé + bandeau de sortie.
+  const apercu = await lireApercu();
+  if (apercu) {
+    const fonction = FONCTIONS_MATRICE.find((f) => f.fonction === fonctionDe(apercu.fonction))?.libelle ?? null;
+    return (
+      <AdminShell
+        commune={commune}
+        isSuperAdmin={apercu.cible.role === "super_admin"}
+        role={apercu.cible.role}
+        initialActiveModuleKeys={await modulesDe(apercu.cible)}
+        apercu={{ nom: apercu.nom ?? "ce compte", fonction }}
+      >
+        {children}
+      </AdminShell>
+    );
   }
 
   return (

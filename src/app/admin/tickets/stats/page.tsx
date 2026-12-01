@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Inbox, CheckCircle2, Clock, TrendingUp, AlertTriangle, RefreshCcw } from "lucide-react";
-import { requireCommune } from "@/lib/auth-helpers";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
 import { listTickets } from "@/lib/tickets/queries";
 import { chargerSpectateur } from "@/lib/tickets/droits-server";
-import { isModuleActive } from "@/lib/module-guard";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import StatsCharts from "./StatsCharts";
 import {
   CATEGORIE_LABELS, PRIORITE_LABELS, type TicketCategorie, type TicketPriorite,

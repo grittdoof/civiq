@@ -138,6 +138,8 @@ export interface Spectateur {
   communeId: string | null;
   ligne: LigneMatrice | null;
   services: ReadonlySet<string>;
+  /** Aperçu « Voir comme » : on voit comme ce compte, sans pouvoir agir. */
+  apercu?: boolean;
 }
 
 /** Ce qu'il faut savoir d'un signalement pour décider. */
@@ -189,6 +191,7 @@ export function valeurAction(action: Action, s: Spectateur): ValeurAction {
 
 /** Peut créer un signalement (pas de « si assigné » pour la création). */
 export function peutCreer(s: Spectateur): boolean {
+  if (s.apercu) return false;
   if (estSuperAdmin(s)) return true;
   if (s.role !== "admin" && s.role !== "editor") return false;
   return !!s.ligne && s.ligne.voit !== "rien" && valeurAction("creer", s) === "oui";
@@ -200,6 +203,7 @@ export function peutCreer(s: Spectateur): boolean {
  * Le créateur gère toujours la visibilité et les destinataires de son signalement.
  */
 export function peutAgir(action: Action, t: TicketPourDroits, s: Spectateur): boolean {
+  if (s.apercu) return false;
   if (estSuperAdmin(s)) return true;
   if (!peutVoirTicket(t, s)) return false;
   if (action === "changer_visibilite" && t.created_by === s.id) return true;
@@ -214,7 +218,7 @@ export function peutAgir(action: Action, t: TicketPourDroits, s: Spectateur): bo
  * « si_assigne » vaut « s'assigner soi-même ».
  */
 export function peutPrendreEnCharge(t: TicketPourDroits, s: Spectateur): boolean {
-  if (!peutVoirTicket(t, s)) return false;
+  if (s.apercu || !peutVoirTicket(t, s)) return false;
   if (peutAgir("modifier", t, s) || peutAgir("assigner", t, s)) return true;
   return valeurAction("assigner", s) === "si_assigne";
 }
@@ -226,6 +230,7 @@ export function peutPrendreEnCharge(t: TicketPourDroits, s: Spectateur): boolean
 export function assignationAutorisee(
   t: TicketPourDroits, s: Spectateur, actuels: readonly string[], voulus: readonly string[],
 ): boolean {
+  if (s.apercu) return false;
   if (peutAgir("assigner", t, s) && valeurAction("assigner", s) === "oui") return true;
   if (!peutVoirTicket(t, s) || valeurAction("assigner", s) !== "si_assigne") return estSuperAdmin(s);
   const retires = actuels.filter((id) => !voulus.includes(id));

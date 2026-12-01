@@ -18,6 +18,26 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 const PUBLIC_AUTH_ROUTES = ["/auth/login", "/auth/register", "/auth/reset-password"];
 
 export async function middleware(request: NextRequest) {
+  const path0 = request.nextUrl.pathname;
+
+  // ── 0. Aperçu « Voir comme » : lecture seule ──
+  // Tant que le cookie d'aperçu est présent, toute écriture (API, actions
+  // serveur) est refusée, sauf la sortie de l'aperçu.
+  if (
+    request.cookies.get("civiq_voir_comme")?.value
+    && !["GET", "HEAD", "OPTIONS"].includes(request.method)
+    && path0 !== "/api/voir-comme"
+  ) {
+    return NextResponse.json(
+      { error: "Aperçu « Voir comme » en lecture seule : quittez l'aperçu pour modifier." },
+      { status: 403 },
+    );
+  }
+  // Les autres API ne passent ici que pour ce contrôle.
+  if (path0.startsWith("/api/") && !path0.startsWith("/api/super-admin") && !path0.startsWith("/api/admin")) {
+    return NextResponse.next();
+  }
+
   // Headers de requête forwardés aux Server Components — on injecte
   // x-pathname pour que les layouts puissent connaître l'URL en cours
   const requestHeaders = new Headers(request.headers);
@@ -137,5 +157,7 @@ export const config = {
     "/auth/reset-password",
     "/api/super-admin/:path*",
     "/api/admin/:path*",
+    // Contrôle de l'aperçu « Voir comme » (lecture seule) sur toutes les API.
+    "/api/:path*",
   ],
 };

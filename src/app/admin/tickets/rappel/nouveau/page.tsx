@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { requireCommune } from "@/lib/auth-helpers";
-import { isModuleActive } from "@/lib/module-guard";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import { chargerSpectateur } from "@/lib/tickets/droits-server";
 import { peutCreer } from "@/lib/tickets/droits";
 import { listerPersonnesCommune } from "@/lib/tickets/mutations";

@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireCommune } from "@/lib/auth-helpers";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
 import { getTicket } from "@/lib/tickets/queries";
 import { chargerSpectateur } from "@/lib/tickets/droits-server";
 import CloseTicketWizard from "./CloseTicketWizard";

@@ -7,7 +7,7 @@ import {
   ArrowLeft, MapPin, User as UserIcon, Calendar, Phone, Mail, Clock,
   Tag, Hash, Inbox, FileText,
 } from "lucide-react";
-import { requireCommune } from "@/lib/auth-helpers";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
 import { getTicket, getRapportDocuments } from "@/lib/tickets/queries";
 import { urlPhoto } from "@/lib/tickets/pieces";
 import PhotoGallery, { type PhotoGalerie } from "@/components/tickets/PhotoGallery";
@@ -20,7 +20,7 @@ import { createServiceClient } from "@/lib/supabase-server";
 import { estSensible } from "@/lib/tickets/droits";
 import { Lock } from "lucide-react";
 import { listAssignableAgents } from "@/lib/tickets/mutations";
-import { isModuleActive } from "@/lib/module-guard";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import { PrioriteBadge, StatutBadge, CategorieBadge, CategorieCheminBadge, DelaiBadge, UrgenceBadge } from "@/components/tickets/TicketBadge";
 import { listerCategories } from "@/lib/tickets/categories-server";
 import { cheminCategorie, etatDelai } from "@/lib/tickets/categories";

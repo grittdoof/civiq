@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { requireCommune } from "@/lib/auth-helpers";
-import { isModuleActive } from "@/lib/module-guard";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import { createServiceClient } from "@/lib/supabase-server";
 import { listTickets } from "@/lib/tickets/queries";
 import { chargerSpectateur } from "@/lib/tickets/droits-server";

@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { createServiceClient } from "@/lib/supabase-server";
 import { listerCategories } from "@/lib/tickets/categories-server";
-import { requireCommune } from "@/lib/auth-helpers";
-import { isModuleActive } from "@/lib/module-guard";
+import { requireCommuneVu as requireCommune } from "@/lib/voir-comme";
+import { isModuleActiveVu as isModuleActive } from "@/lib/voir-comme";
 import { getTicket } from "@/lib/tickets/queries";
 import { chargerSpectateur } from "@/lib/tickets/droits-server";
 import { listAssignableAgents } from "@/lib/tickets/mutations";
