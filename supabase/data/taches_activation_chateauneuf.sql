@@ -1,5 +1,5 @@
--- Activation du module « Tâches » à Châteauneuf, réservé au maire et à
--- la secrétaire générale (les autres comptes de la mairie reçoivent un
+-- Activation du module « Tâches » à Châteauneuf, réservé au maire, au DGS
+-- et au compte « Mairie de Châteauneuf » (fonction secrétaire générale) (les autres comptes de la mairie reçoivent un
 -- override désactivant). À lancer APRÈS la migration 063.
 -- Vérifier d'abord la liste des personnes concernées :
 --   select full_name, role, job_title from profiles p
@@ -19,13 +19,13 @@ from public.profiles p
 join public.communes c on c.id = p.commune_id
 where c.slug = 'chateauneuf-85'
   and p.role in ('admin', 'editor')
-  and coalesce(p.job_title, '') not in ('maire', 'secretaire')
+  and coalesce(p.job_title, '') not in ('maire', 'secretaire', 'dgs')
 on conflict (profile_id, module_id) do update set enabled = false;
 
--- Le maire et la secrétaire générale : aucun override désactivant.
+-- Maire, DGS et secrétariat général : aucun override désactivant.
 delete from public.profile_module_overrides o
 using public.profiles p, public.communes c
 where o.profile_id = p.id and p.commune_id = c.id and c.slug = 'chateauneuf-85'
-  and o.module_id = 'taches' and p.job_title in ('maire', 'secretaire');
+  and o.module_id = 'taches' and p.job_title in ('maire', 'secretaire', 'dgs');
 
 commit;
