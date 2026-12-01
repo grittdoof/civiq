@@ -1,0 +1,52 @@
+import { NextRequest, NextResponse } from "next/server";
+import { accesTaches, chargerTaches, erreur, verifierPour, COLONNES_TACHE } from "@/lib/taches/server";
+import { validerEcheance, validerObjet } from "@/lib/taches/taches";
+import { sendTicketNotification } from "@/lib/tickets/push";
+
+// ═══════════════════════════════════════════════════════════════
+// GET  /api/taches — la liste de tâches de la commune
+// POST /api/taches — { objet, echeance?, pour_id? }
+// ═══════════════════════════════════════════════════════════════
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const acces = await accesTaches();
+  if (!acces.ok) return acces.response;
+  const donnees = await chargerTaches(acces.service, acces.communeId, acces.userId);
+  return NextResponse.json(donnees, { headers: { "Cache-Control": "no-store" } });
+}
+
+export async function POST(req: NextRequest) {
+  const acces = await accesTaches();
+  if (!acces.ok) return acces.response;
+  const { service, communeId, userId } = acces;
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+
+  let saisie: { objet: string; echeance: string | null; pour_id: string | null };
+  try {
+    saisie = {
+      objet: validerObjet(body.objet),
+      echeance: validerEcheance(body.echeance),
+      pour_id: await verifierPour(service, communeId, body.pour_id),
+    };
+  } catch (e) {
+    return erreur(e);
+  }
+
+  const { data, error } = await service.from("taches")
+    .insert({ commune_id: communeId, created_by: userId, ...saisie })
+    .select(COLONNES_TACHE).single();
+  if (error || !data) {
+    console.error("[taches] POST:", error);
+    return NextResponse.json({ error: "Tâche non enregistrée" }, { status: 500 });
+  }
+
+  if (saisie.pour_id && saisie.pour_id !== userId) {
+    await sendTicketNotification({
+      profileIds: [saisie.pour_id], title: "Nouvelle tâche pour vous", body: saisie.objet,
+      url: "/admin/taches", tag: `tache-${data.id}`, category: "assignment",
+    }).catch((e) => console.error("[taches] push:", e));
+  }
+  return NextResponse.json({ tache: data });
+}

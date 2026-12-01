@@ -1330,3 +1330,25 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 ### Itération (même session) — vue des agents, carte
 - **Arrivée des agents sur « Mon service »** (avant : « À moi », 2 tickets seulement pour un agent) ; « Mon service » inclut aussi les tickets qui lui sont assignés hors de son service. Agent sans service : repli sur « À moi ».
 - **Carte** : pas de fuite — un agent n'y voit que les tickets visibles (Services Techniques : 96 = 17 ouverts + 79 clôturés, sur 128 à la mairie). Filtre « Tous » renommé « Ouverts et clôturés » ; compteur « N géolocalisés sur M que vous pouvez voir ».
+
+## Session 36 — Module « Tâches » : la to-do list partagée de la mairie (2026-12-01)
+
+### Prompt de départ
+> « La secrétaire générale voudrait mettre sa to-do list en ligne : très simple, ajout facile (objet, commentaires, deadline), case à cocher qui raye, partagée avec le maire, et transformable en ticket d'intervention attribué à une personne ou un service. »
+
+### Décision
+**Module à part (`taches`), pas un onglet Tickets** : un ticket est une intervention (matrice de droits, service, délai cible, pilotage, page publique) ; des tâches de bureau fausseraient ces chiffres et alourdiraient la saisie. Passerelle tâche → ticket, sur le modèle signalement → projet. Choix validés : une seule liste partagée par commune ; notification à la personne « pour » ; la tâche convertie reste ouverte et se coche à la clôture du ticket ; pas de rappel du matin.
+
+### Livrés
+- **Migration 063** (⚠ **non appliquée** : le connecteur Supabase de la session pointait vers un autre projet) : module `taches` au catalogue (sans activation), `user_a_module(text)` (SECURITY DEFINER, overrides compris), tables `taches` (objet ≤ 300, échéance, `pour_id`, `fait_at/fait_par/fait_auto`, `ticket_id`, suppression logique) et `tache_commentaires` ; FK vers `profiles` en SET NULL et **nommées** ; RLS en lecture seule (commune + module) pour le temps réel, écritures en service role ; publication `supabase_realtime` ; déclencheur `trg_tickets_taches` : ticket résolu/clos → tâche cochée (`fait_auto`), rouvert → décochée. Retour arrière : `supabase/rollback/063_taches_down.sql`.
+- `supabase/data/taches_activation_chateauneuf.sql` : active le module à Châteauneuf et le désactive (override) pour tous les comptes sauf `maire` et `secretaire`.
+- `lib/taches/taches.ts` (pur, testé) : validation, raccourcis de date, sections (En retard, Aujourd'hui, 7 prochains jours, Plus tard, Sans date), filtre « Pour moi », libellés, description du ticket. `lib/taches/server.ts` : `accesTaches`, `personnesAvecModule`, `chargerTaches` (faites : 90 derniers jours).
+- API : `GET|POST /api/taches`, `PATCH|DELETE /api/taches/:id`, `POST /api/taches/:id/commentaires`, `DELETE …/commentaires/:cid` (auteur seul), `GET|POST /api/taches/:id/ticket` (`createTicket` : matrice, service par défaut, notifications ; catégorie proposée « Administratif » ; module Tickets requis).
+- Écran `/admin/taches` (menu : « Tâches » sous le tableau de bord) : saisie en une ligne + Entrée, puces de date, « Pour… » ; case ronde qui raye (fondu) puis descend dans « Terminées » ; détail dépliable (objet, échéance, pour, commentaires, Faire un ticket, supprimer) ; mise à jour en direct (postgres_changes → rechargement) et au retour sur l'onglet.
+- Tests : `tests/unit/taches.test.ts` (10) → 390 ✓ ; `tsc` 0 ; `next build` OK ; écran vérifié dans le navigateur (bureau + mobile 375 px, page de test temporaire, API simulée, non commitée).
+
+### Points d'attention
+- **Appliquer 063 puis le script d'activation** (vérifier d'abord la liste des comptes de Châteauneuf). Sans 063, la page renvoie une erreur de lecture.
+- Activer le module pour une commune le donne à **tous** ses comptes équipe : restreindre par `profile_module_overrides` (comme le script).
+- Une tâche est visible de toutes les personnes qui ont le module dans la commune : pas de tâche privée.
+- Toute évolution de la règle « ticket fini » se fait dans `taches_suivre_ticket()` (SQL) et dans l'affichage (`resolu`, `clos`).

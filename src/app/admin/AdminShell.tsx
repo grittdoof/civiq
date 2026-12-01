@@ -14,7 +14,7 @@ import { Gauge,
   Settings, LogOut, Menu, X, Shield,
   LayoutDashboard, FileText, Plus, BarChart3,
   Wrench, Map as MapIcon, HelpCircle, Inbox, Bell,
-  FolderKanban, Gavel, CalendarDays,
+  FolderKanban, Gavel, CalendarDays, ListTodo,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -54,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     items: [
       { href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard, exact: true },
+      { href: "/admin/taches", label: "Tâches", icon: ListTodo, exact: true, modules: ["taches"] },
     ],
   },
   {

@@ -1,0 +1,504 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { CalendarDays, ChevronDown, Loader2, MessageSquare, Plus, Ticket, Trash2, User, X } from "lucide-react";
+import { createClient } from "@/lib/supabase-browser";
+import {
+  RACCOURCIS, aujourdhuiParis, dateRaccourci, libelleEcheance, nomCourt, organiser, sectionDe,
+  type CommentaireTache, type DonneesTaches, type Filtre, type Tache,
+} from "@/lib/taches/taches";
+import FaireUnTicket from "./FaireUnTicket";
+
+// ═══════════════════════════════════════════════════════════════
+// Liste de tâches partagée : saisie en une ligne, case à cocher qui
+// raye, détail dépliable (objet, échéance, « pour », commentaires,
+// passerelle vers un ticket). Mise à jour en direct quand une autre
+// personne modifie la liste.
+// ═══════════════════════════════════════════════════════════════
+
+const DATE_HEURE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+
+async function appel<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, headers: { "Content-Type": "application/json" }, cache: "no-store" });
+  const data = await res.json().catch(() => ({ error: res.status === 413 ? "Texte trop long" : "Réponse illisible" }));
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? "Erreur");
+  return data as T;
+}
+
+export default function ListeTaches({ initial, communeId }: { initial: DonneesTaches; communeId: string }) {
+  const [donnees, setDonnees] = useState(initial);
+  const [filtre, setFiltre] = useState<Filtre>("toutes");
+  const [ouverte, setOuverte] = useState<string | null>(null);
+  const [voirFaites, setVoirFaites] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  // Tâches cochées à l'instant : rayées sur place un court moment avant de descendre.
+  const [surPlace, setSurPlace] = useState<Set<string>>(new Set());
+  const [ticketPour, setTicketPour] = useState<Tache | null>(null);
+  const aujourdhui = aujourdhuiParis();
+
+  const { taches, commentaires, personnes, tickets, moi, ticketsActif } = donnees;
+  const nomDe = useCallback(
+    (id: string | null) => (id ? nomCourt(personnes.find((p) => p.id === id)?.nom) : "?"), [personnes]);
+
+  // ─── Rechargement (temps réel, retour sur l'onglet) ───
+  const recharger = useCallback(async () => {
+    try {
+      setDonnees(await appel<DonneesTaches>("/api/taches"));
+    } catch { /* hors ligne : on garde l'affichage */ }
+  }, []);
+  const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rechargerBientot = useCallback(() => {
+    if (minuteur.current) clearTimeout(minuteur.current);
+    minuteur.current = setTimeout(recharger, 400);
+  }, [recharger]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const canal = supabase.channel(`taches-${communeId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "taches", filter: `commune_id=eq.${communeId}` }, rechargerBientot)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tache_commentaires" }, rechargerBientot)
+      .subscribe();
+    const auRetour = () => { if (document.visibilityState === "visible") rechargerBientot(); };
+    document.addEventListener("visibilitychange", auRetour);
+    window.addEventListener("online", rechargerBientot);
+    return () => {
+      supabase.removeChannel(canal);
+      document.removeEventListener("visibilitychange", auRetour);
+      window.removeEventListener("online", rechargerBientot);
+    };
+  }, [communeId, rechargerBientot]);
+
+  // ─── Mises à jour locales ───
+  const remplacer = (t: Tache) => setDonnees((d) => ({ ...d, taches: d.taches.map((x) => (x.id === t.id ? t : x)) }));
+
+  async function modifier(t: Tache, champs: Record<string, unknown>) {
+    setErreur(null);
+    const avant = t;
+    remplacer({ ...t, ...champs } as Tache);
+    try {
+      const { tache } = await appel<{ tache: Tache }>(`/api/taches/${t.id}`, { method: "PATCH", body: JSON.stringify(champs) });
+      remplacer(tache);
+    } catch (e) {
+      remplacer(avant);
+      setErreur(e instanceof Error ? e.message : "Modification impossible");
+    }
+  }
+
+  async function cocher(t: Tache, fait: boolean) {
+    setErreur(null);
+    const avant = t;
+    remplacer({ ...t, fait_at: fait ? new Date().toISOString() : null, fait_par: fait ? moi : null, fait_auto: false });
+    if (fait) {
+      setSurPlace((s) => new Set(s).add(t.id));
+      setTimeout(() => setSurPlace((s) => { const n = new Set(s); n.delete(t.id); return n; }), 900);
+    }
+    try {
+      const { tache } = await appel<{ tache: Tache }>(`/api/taches/${t.id}`, { method: "PATCH", body: JSON.stringify({ fait }) });
+      remplacer(tache);
+    } catch (e) {
+      remplacer(avant);
+      setErreur(e instanceof Error ? e.message : "Modification impossible");
+    }
+  }
+
+  async function supprimer(t: Tache) {
+    if (!window.confirm(`Supprimer la tâche « ${t.objet} » ?`)) return;
+    setErreur(null);
+    setDonnees((d) => ({ ...d, taches: d.taches.filter((x) => x.id !== t.id) }));
+    setOuverte(null);
+    try {
+      await appel(`/api/taches/${t.id}`, { method: "DELETE" });
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Suppression impossible");
+      recharger();
+    }
+  }
+
+  async function ajouter(saisie: { objet: string; echeance: string | null; pour_id: string | null }) {
+    setErreur(null);
+    const provisoire: Tache = {
+      id: `tmp-${Date.now()}`, ...saisie, fait_at: null, fait_par: null, fait_auto: false,
+      ticket_id: null, created_by: moi, created_at: new Date().toISOString(),
+    };
+    setDonnees((d) => ({ ...d, taches: [...d.taches, provisoire] }));
+    try {
+      const { tache } = await appel<{ tache: Tache }>("/api/taches", { method: "POST", body: JSON.stringify(saisie) });
+      setDonnees((d) => ({ ...d, taches: d.taches.map((x) => (x.id === provisoire.id ? tache : x)) }));
+      return true;
+    } catch (e) {
+      setDonnees((d) => ({ ...d, taches: d.taches.filter((x) => x.id !== provisoire.id) }));
+      setErreur(e instanceof Error ? e.message : "Tâche non enregistrée");
+      return false;
+    }
+  }
+
+  async function commenter(t: Tache, contenu: string) {
+    const { commentaire } = await appel<{ commentaire: CommentaireTache }>(
+      `/api/taches/${t.id}/commentaires`, { method: "POST", body: JSON.stringify({ contenu }) });
+    setDonnees((d) => ({ ...d, commentaires: [...d.commentaires, commentaire] }));
+  }
+
+  async function retirerCommentaire(c: CommentaireTache) {
+    setDonnees((d) => ({ ...d, commentaires: d.commentaires.filter((x) => x.id !== c.id) }));
+    try {
+      await appel(`/api/taches/${c.tache_id}/commentaires/${c.id}`, { method: "DELETE" });
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Suppression impossible");
+      recharger();
+    }
+  }
+
+  // ─── Organisation ───
+  const { sections, faites } = useMemo(() => {
+    const pourTri = taches.map((t) => (surPlace.has(t.id) ? { ...t, fait_at: null } : t));
+    const res = organiser(pourTri, aujourdhui, filtre, moi);
+    const parId = new Map(taches.map((t) => [t.id, t]));
+    return {
+      sections: res.sections.map((s) => ({ ...s, taches: s.taches.map((t) => parId.get(t.id)!) })),
+      faites: res.faites,
+    };
+  }, [taches, surPlace, aujourdhui, filtre, moi]);
+
+  const pourMoi = taches.filter((t) => !t.fait_at && t.pour_id === moi).length;
+  const aFaire = sections.reduce((n, s) => n + s.taches.length, 0);
+
+  const ligne = (t: Tache) => (
+    <LigneTache
+      key={t.id}
+      tache={t}
+      aujourdhui={aujourdhui}
+      ouverte={ouverte === t.id}
+      basculer={() => setOuverte((o) => (o === t.id ? null : t.id))}
+      cocher={(f) => cocher(t, f)}
+      modifier={(c) => modifier(t, c)}
+      supprimer={() => supprimer(t)}
+      commenter={(txt) => commenter(t, txt)}
+      retirerCommentaire={retirerCommentaire}
+      commentaires={commentaires.filter((c) => c.tache_id === t.id)}
+      ticket={tickets.find((x) => x.id === t.ticket_id) ?? null}
+      ticketsActif={ticketsActif}
+      faireUnTicket={() => setTicketPour(t)}
+      ticketOuvert={ticketPour?.id === t.id}
+      fermerTicket={() => setTicketPour(null)}
+      ticketCree={(ticket) => setDonnees((d) => ({
+        ...d,
+        taches: d.taches.map((x) => (x.id === t.id ? { ...x, ticket_id: ticket.id } : x)),
+        tickets: [...d.tickets, { id: ticket.id, numero: ticket.numero, statut: "nouveau" }],
+      }))}
+      personnes={personnes}
+      moi={moi}
+      nomDe={nomDe}
+    />
+  );
+
+  return (
+    <main className="civiq-main td-page">
+      <header className="td-entete">
+        <div>
+          <h1 className="civiq-page-title">Tâches</h1>
+          <p className="td-sous-titre">La liste partagée de la mairie{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</p>
+        </div>
+        <div className="td-filtres" role="group" aria-label="Afficher">
+          <button type="button" aria-pressed={filtre === "toutes"} onClick={() => setFiltre("toutes")}>Toutes</button>
+          <button type="button" aria-pressed={filtre === "pour_moi"} onClick={() => setFiltre("pour_moi")}>
+            Pour moi{pourMoi > 0 ? <span className="td-compte">{pourMoi}</span> : null}
+          </button>
+        </div>
+      </header>
+
+      <Saisie personnes={personnes} moi={moi} aujourdhui={aujourdhui} ajouter={ajouter} />
+
+      {erreur && (
+        <p role="alert" className="td-erreur">
+          {erreur}
+          <button type="button" onClick={() => setErreur(null)} aria-label="Fermer le message"><X size={14} /></button>
+        </p>
+      )}
+
+      {sections.length === 0 ? (
+        <p className="td-vide">
+          {filtre === "pour_moi" ? "Aucune tâche pour vous." : "Rien à faire pour l'instant. Ajoutez une tâche ci-dessus."}
+        </p>
+      ) : (
+        sections.map((s) => (
+          <section key={s.code} className={`td-section td-section-${s.code}`} aria-labelledby={`td-s-${s.code}`}>
+            <h2 id={`td-s-${s.code}`}>{s.libelle} <span>{s.taches.length}</span></h2>
+            <ul className="td-liste">{s.taches.map(ligne)}</ul>
+          </section>
+        ))
+      )}
+
+      {faites.length > 0 && (
+        <section className="td-section td-faites">
+          <button type="button" className="td-faites-bouton" aria-expanded={voirFaites} onClick={() => setVoirFaites((v) => !v)}>
+            <ChevronDown size={16} className={voirFaites ? "td-tourne" : ""} aria-hidden />
+            Terminées <span>{faites.length}</span>
+          </button>
+          {voirFaites && <ul className="td-liste">{faites.map(ligne)}</ul>}
+        </section>
+      )}
+
+    </main>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Saisie rapide : objet + Entrée ; date et « pour » facultatifs.
+// ═══════════════════════════════════════════════════════════════
+
+function Saisie({ personnes, moi, aujourdhui, ajouter }: {
+  personnes: DonneesTaches["personnes"]; moi: string; aujourdhui: string;
+  ajouter: (s: { objet: string; echeance: string | null; pour_id: string | null }) => Promise<boolean>;
+}) {
+  const [objet, setObjet] = useState("");
+  const [echeance, setEcheance] = useState<string | null>(null);
+  const [pour, setPour] = useState<string>("");
+  const champ = useRef<HTMLInputElement>(null);
+
+  async function valider(e: React.FormEvent) {
+    e.preventDefault();
+    const texte = objet.trim();
+    if (!texte) return;
+    setObjet("");
+    const ok = await ajouter({ objet: texte, echeance, pour_id: pour || null });
+    if (ok) { setEcheance(null); setPour(""); } else setObjet(texte);
+    champ.current?.focus();
+  }
+
+  const autres = personnes.filter((p) => p.id !== moi);
+
+  return (
+    <form className="td-saisie" onSubmit={valider}>
+      <div className="td-saisie-ligne">
+        <Plus size={20} aria-hidden className="td-saisie-plus" />
+        <input
+          ref={champ}
+          value={objet}
+          onChange={(e) => setObjet(e.target.value)}
+          placeholder="Ajouter une tâche…"
+          aria-label="Nouvelle tâche"
+          maxLength={300}
+          enterKeyHint="done"
+          autoComplete="off"
+        />
+        <button type="submit" className="civiq-btn civiq-btn-default" disabled={!objet.trim()}>Ajouter</button>
+      </div>
+      <div className="td-saisie-options">
+        {RACCOURCIS.map((r) => {
+          const d = dateRaccourci(r.code, aujourdhui);
+          return (
+            <button key={r.code} type="button" className="td-puce" aria-pressed={echeance === d}
+              onClick={() => setEcheance((x) => (x === d ? null : d))}>
+              {r.libelle}
+            </button>
+          );
+        })}
+        <label className={`td-puce td-puce-date${echeance && !RACCOURCIS.some((r) => dateRaccourci(r.code, aujourdhui) === echeance) ? " td-actif" : ""}`}>
+          <CalendarDays size={14} aria-hidden />
+          Autre date
+          <input type="date" aria-label="Échéance" value={echeance ?? ""} onChange={(e) => setEcheance(e.target.value || null)} />
+        </label>
+        {autres.length > 0 && (
+          <label className="td-puce td-puce-pour">
+            <User size={14} aria-hidden />
+            <span className="td-sr">Pour</span>
+            <select value={pour} onChange={(e) => setPour(e.target.value)}>
+              <option value="">Pour…</option>
+              <option value={moi}>Moi</option>
+              {autres.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+            </select>
+          </label>
+        )}
+        {echeance && (
+          <span className="td-choix">
+            {libelleEcheance(echeance, aujourdhui)}
+            <button type="button" onClick={() => setEcheance(null)} aria-label="Retirer l'échéance"><X size={12} /></button>
+          </span>
+        )}
+      </div>
+    </form>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Une tâche : case, objet, repères ; détail dépliable.
+// ═══════════════════════════════════════════════════════════════
+
+interface LigneProps {
+  tache: Tache;
+  aujourdhui: string;
+  ouverte: boolean;
+  basculer: () => void;
+  cocher: (fait: boolean) => void;
+  modifier: (champs: Record<string, unknown>) => void;
+  supprimer: () => void;
+  commenter: (contenu: string) => Promise<void>;
+  retirerCommentaire: (c: CommentaireTache) => void;
+  commentaires: CommentaireTache[];
+  ticket: DonneesTaches["tickets"][number] | null;
+  ticketsActif: boolean;
+  faireUnTicket: () => void;
+  ticketOuvert: boolean;
+  fermerTicket: () => void;
+  ticketCree: (ticket: { id: string; numero: number }) => void;
+  personnes: DonneesTaches["personnes"];
+  moi: string;
+  nomDe: (id: string | null) => string;
+}
+
+function LigneTache(p: LigneProps) {
+  const { tache: t, aujourdhui, ouverte } = p;
+  const fait = !!t.fait_at;
+  const provisoire = t.id.startsWith("tmp-");
+  const retard = !fait && t.echeance && sectionDe(t.echeance, aujourdhui) === "retard";
+
+  return (
+    <li className={`td-tache${fait ? " td-fait" : ""}${ouverte ? " td-ouverte" : ""}`}>
+      <div className="td-tache-ligne">
+        <label className="td-case">
+          <input type="checkbox" checked={fait} disabled={provisoire}
+            onChange={(e) => p.cocher(e.target.checked)}
+            aria-label={`${fait ? "Remettre à faire" : "Marquer comme faite"} : ${t.objet}`} />
+          <span aria-hidden />
+        </label>
+        <button type="button" className="td-tache-corps" onClick={p.basculer} aria-expanded={ouverte} disabled={provisoire}>
+          <span className="td-objet">{t.objet}</span>
+          <span className="td-reperes">
+            {t.echeance && !fait && (
+              <span className={`td-repere${retard ? " td-retard" : ""}`}>
+                <CalendarDays size={12} aria-hidden />{libelleEcheance(t.echeance, aujourdhui)}
+              </span>
+            )}
+            {t.pour_id && (
+              <span className={`td-repere${t.pour_id === p.moi ? " td-pour-moi" : ""}`}>
+                <User size={12} aria-hidden />{t.pour_id === p.moi ? "Pour moi" : `Pour ${p.nomDe(t.pour_id)}`}
+              </span>
+            )}
+            {p.commentaires.length > 0 && (
+              <span className="td-repere"><MessageSquare size={12} aria-hidden />{p.commentaires.length}</span>
+            )}
+            {p.ticket && (
+              <span className="td-repere td-ticket"><Ticket size={12} aria-hidden />Ticket n° {p.ticket.numero}</span>
+            )}
+            {fait && (
+              <span className="td-repere">
+                {t.fait_auto ? "Ticket clôturé" : `Fait${t.fait_par ? ` par ${p.nomDe(t.fait_par)}` : ""}`}
+              </span>
+            )}
+            {provisoire && <Loader2 size={12} className="td-tourne-sans-fin" aria-label="Enregistrement…" />}
+          </span>
+        </button>
+      </div>
+      {ouverte && <DetailTache {...p} />}
+    </li>
+  );
+}
+
+function DetailTache(p: LigneProps) {
+  const { tache: t } = p;
+  const [objet, setObjet] = useState(t.objet);
+  const [texte, setTexte] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  useEffect(() => setObjet(t.objet), [t.objet]);
+
+  function enregistrerObjet() {
+    const v = objet.replace(/\s+/g, " ").trim();
+    if (!v) { setObjet(t.objet); return; }
+    if (v !== t.objet) p.modifier({ objet: v });
+  }
+
+  async function envoyer(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!texte.trim() || envoi) return;
+    setEnvoi(true); setErreur(null);
+    try {
+      await p.commenter(texte);
+      setTexte("");
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Commentaire non enregistré");
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  const ticketFini = p.ticket && ["resolu", "clos"].includes(p.ticket.statut);
+
+  return (
+    <div className="td-detail">
+      <label className="td-champ">
+        <span>Objet</span>
+        <input value={objet} maxLength={300} onChange={(e) => setObjet(e.target.value)} onBlur={enregistrerObjet}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
+      </label>
+
+      <div className="td-detail-grille">
+        <label className="td-champ">
+          <span>Échéance</span>
+          <input type="date" value={t.echeance ?? ""} onChange={(e) => p.modifier({ echeance: e.target.value || null })} />
+        </label>
+        <label className="td-champ">
+          <span>Pour</span>
+          <select value={t.pour_id ?? ""} onChange={(e) => p.modifier({ pour_id: e.target.value || null })}>
+            <option value="">Personne en particulier</option>
+            {p.personnes.map((x) => <option key={x.id} value={x.id}>{x.id === p.moi ? `${x.nom} (moi)` : x.nom}</option>)}
+          </select>
+        </label>
+      </div>
+
+      <div className="td-commentaires">
+        <h3>Commentaires</h3>
+        {p.commentaires.length > 0 && (
+          <ul>
+            {p.commentaires.map((c) => (
+              <li key={c.id}>
+                <div className="td-commentaire-tete">
+                  <strong>{p.nomDe(c.auteur_id)}</strong>
+                  <span>{DATE_HEURE.format(new Date(c.created_at))}</span>
+                  {c.auteur_id === p.moi && (
+                    <button type="button" onClick={() => p.retirerCommentaire(c)} aria-label="Retirer mon commentaire"><X size={12} /></button>
+                  )}
+                </div>
+                <p>{c.contenu}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={envoyer} className="td-commenter">
+          <textarea value={texte} onChange={(e) => setTexte(e.target.value)} rows={2} maxLength={4000}
+            placeholder="Ajouter un commentaire…" aria-label="Nouveau commentaire"
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) envoyer(); }} />
+          <button type="submit" className="civiq-btn civiq-btn-outline civiq-btn-sm" disabled={!texte.trim() || envoi}>
+            {envoi ? <Loader2 size={14} className="td-tourne-sans-fin" aria-hidden /> : null} Envoyer
+          </button>
+        </form>
+        {erreur && <p role="alert" className="td-erreur-petite">{erreur}</p>}
+      </div>
+
+      {p.ticketOuvert && (
+        <FaireUnTicket tache={t} fermer={p.fermerTicket} cree={p.ticketCree} />
+      )}
+
+      <div className="td-actions">
+        {p.ticketOuvert ? null : p.ticket ? (
+          <Link href={`/admin/tickets/${p.ticket.id}`} className="td-lien-ticket">
+            <Ticket size={15} aria-hidden />
+            Ticket n° {p.ticket.numero}{ticketFini ? " — clôturé" : " — en cours"}
+          </Link>
+        ) : p.ticketsActif && !t.fait_at && !p.ticketOuvert ? (
+          <button type="button" className="civiq-btn civiq-btn-outline" onClick={p.faireUnTicket}>
+            <Ticket size={15} aria-hidden /> Faire un ticket
+          </button>
+        ) : null}
+        <span className="td-auteur">
+          Ajoutée par {p.nomDe(t.created_by)} · {DATE_HEURE.format(new Date(t.created_at))}
+        </span>
+        <button type="button" className="civiq-btn civiq-btn-ghost td-supprimer" onClick={p.supprimer}>
+          <Trash2 size={15} aria-hidden /> Supprimer
+        </button>
+      </div>
+    </div>
+  );
+}
