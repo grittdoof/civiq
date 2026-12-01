@@ -5,6 +5,7 @@
 
 export interface Tache {
   id: string;
+  liste_id: string;
   objet: string;
   echeance: string | null;
   pour_id: string | null;
@@ -36,11 +37,29 @@ export interface TicketLie {
   statut: string;
 }
 
-/** Données de l'écran, renvoyées par GET /api/taches. */
+/** Une liste accessible : la sienne, ou une liste partagée avec soi. */
+export interface ListeTaches {
+  id: string;
+  proprietaire_id: string | null;
+  /** « Ma liste » ou « Liste de Claire B. » */
+  nom: string;
+  a_moi: boolean;
+}
+
+/** Données de l'écran, renvoyées par GET /api/taches?liste=… */
 export interface DonneesTaches {
+  liste: ListeTaches;
+  listes: ListeTaches[];
   taches: Tache[];
   commentaires: CommentaireTache[];
+  /** Comptes de la commune (pour afficher les noms). */
   personnes: PersonneTache[];
+  /** Propriétaire + personnes avec qui la liste est partagée (choix « Pour »). */
+  membres: string[];
+  /** Personnes avec qui la liste est partagée. */
+  partages: string[];
+  /** Personnes avec qui le propriétaire peut partager (vide si ce n'est pas sa liste). */
+  candidatsPartage: PersonneTache[];
   tickets: TicketLie[];
   moi: string;
   /** Le module Tickets est disponible pour moi : bouton « Faire un ticket ». */
@@ -190,4 +209,26 @@ export function descriptionTicket(
     }
   }
   return lignes.join("\n");
+}
+
+// ─── Listes ───
+
+/** « Ma liste » / « Liste de Claire B. ». */
+export function nomListe(proprietaireId: string | null, moi: string, nomProprietaire: string | null): string {
+  if (proprietaireId && proprietaireId === moi) return "Ma liste";
+  return nomProprietaire ? `Liste de ${nomCourt(nomProprietaire)}` : "Liste d'un compte supprimé";
+}
+
+/** Ma liste d'abord, puis les listes partagées par ordre alphabétique. */
+export function trierListes(listes: ListeTaches[]): ListeTaches[] {
+  return [...listes].sort((a, b) => Number(b.a_moi) - Number(a.a_moi) || a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Partage demandé : identifiants uniques, parmi les candidats, sans le propriétaire. */
+export function validerPartage(v: unknown, candidats: string[], proprietaire: string): string[] {
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Error("Liste de personnes invalide");
+  const ids = [...new Set(v as string[])].filter((id) => id !== proprietaire);
+  const permis = new Set(candidats);
+  if (ids.some((id) => !permis.has(id))) throw new Error("Personne inconnue");
+  return ids;
 }

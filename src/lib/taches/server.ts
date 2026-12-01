@@ -1,23 +1,28 @@
 import { NextResponse } from "next/server";
 import { requireModule, isModuleActive } from "@/lib/module-guard";
 import { createServiceClient } from "@/lib/supabase-server";
-import type { CommentaireTache, DonneesTaches, PersonneTache, Tache, TicketLie } from "./taches";
+import {
+  nomListe, trierListes,
+  type CommentaireTache, type DonneesTaches, type ListeTaches, type PersonneTache, type Tache, type TicketLie,
+} from "./taches";
 
 // ═══════════════════════════════════════════════════════════════
 // Module « Tâches » — accès serveur (service role).
-// Une seule liste par commune : toute personne qui a le module la voit
-// et la modifie. L'accès au module se règle par utilisateur
-// (commune_modules + profile_module_overrides).
+// Chaque compte a sa liste, privée ; son propriétaire peut la partager
+// en entier. Une personne voit une liste si elle a le module et si
+// c'est la sienne ou qu'elle lui est partagée (miroir de la fonction
+// SQL user_voit_liste, migration 064). Le super-admin n'a pas
+// d'exception : une liste reste privée.
 // ═══════════════════════════════════════════════════════════════
 
 export type Service = Awaited<ReturnType<typeof createServiceClient>>;
 
 export const COLONNES_TACHE =
-  "id, objet, echeance, pour_id, fait_at, fait_par, fait_auto, ticket_id, created_by, created_at";
+  "id, liste_id, objet, echeance, pour_id, fait_at, fait_par, fait_auto, ticket_id, created_by, created_at";
 
-export async function accesTaches(): Promise<
-  { ok: true; communeId: string; userId: string; service: Service } | { ok: false; response: NextResponse }
-> {
+export interface Acces { communeId: string; userId: string; service: Service }
+
+export async function accesTaches(): Promise<({ ok: true } & Acces) | { ok: false; response: NextResponse }> {
   const garde = await requireModule("taches");
   if (!garde.ok) return garde;
   if (!garde.communeId) {
@@ -26,28 +31,135 @@ export async function accesTaches(): Promise<
   return { ok: true, communeId: garde.communeId, userId: garde.userId, service: await createServiceClient() };
 }
 
-/** Comptes de la commune qui ont le module (pour « Pour » et les noms). */
-export async function personnesAvecModule(service: Service, communeId: string): Promise<PersonneTache[]> {
-  const [{ data: profils }, { data: off }] = await Promise.all([
+export function erreur(e: unknown, status = 400) {
+  return NextResponse.json({ error: e instanceof Error ? e.message : "Erreur" }, { status });
+}
+
+export function introuvable(quoi = "Tâche introuvable") {
+  return NextResponse.json({ error: quoi }, { status: 404 });
+}
+
+/** Comptes équipe de la commune (noms) ; `avecModule` = ceux qui ont le module. */
+async function equipe(service: Service, communeId: string): Promise<Array<PersonneTache & { avecModule: boolean }>> {
+  const [{ data: profils }, { data: cm }, { data: off }] = await Promise.all([
     service.from("profiles").select("id, full_name, job_title, role")
       .eq("commune_id", communeId).in("role", ["admin", "editor", "super_admin"]).order("full_name"),
+    service.from("commune_modules").select("module_id").eq("commune_id", communeId).eq("module_id", "taches").maybeSingle(),
     service.from("profile_module_overrides").select("profile_id").eq("module_id", "taches").eq("enabled", false),
   ]);
   const exclus = new Set((off ?? []).map((o) => o.profile_id as string));
-  return (profils ?? [])
-    .filter((p) => p.role === "super_admin" || !exclus.has(p.id as string))
-    .map((p) => ({ id: p.id as string, nom: (p.full_name as string | null) ?? "Sans nom", fonction: p.job_title as string | null }));
+  return (profils ?? []).map((p) => ({
+    id: p.id as string,
+    nom: (p.full_name as string | null) ?? "Sans nom",
+    fonction: p.job_title as string | null,
+    avecModule: p.role === "super_admin" || (!!cm && !exclus.has(p.id as string)),
+  }));
 }
 
-export async function chargerTaches(service: Service, communeId: string, moi: string): Promise<DonneesTaches> {
+/** La liste de l'utilisateur (créée à la première ouverture). */
+export async function maListe(service: Service, communeId: string, userId: string): Promise<{ id: string }> {
+  const lire = () => service.from("tache_listes").select("id, commune_id").eq("proprietaire_id", userId).maybeSingle();
+  let { data } = await lire();
+  if (!data) {
+    await service.from("tache_listes").insert({ commune_id: communeId, proprietaire_id: userId });
+    ({ data } = await lire()); // deux ouvertures simultanées : l'index unique garde une seule liste
+  }
+  if (!data) throw new Error("Liste introuvable");
+  if (data.commune_id !== communeId) {
+    // Compte rattaché à une autre commune depuis : la liste le suit, ses partages tombent.
+    await service.from("tache_listes").update({ commune_id: communeId }).eq("id", data.id);
+    await service.from("tache_liste_partages").delete().eq("liste_id", data.id);
+  }
+  return { id: data.id as string };
+}
+
+interface ListeBrute { id: string; proprietaire_id: string | null }
+
+/** Listes accessibles : la mienne, puis celles partagées avec moi (même commune). */
+async function listesAccessibles(service: Service, communeId: string, userId: string): Promise<ListeBrute[]> {
+  const mienne = await maListe(service, communeId, userId);
+  const { data: partagees } = await service.from("tache_liste_partages")
+    .select("liste:tache_listes!inner ( id, proprietaire_id, commune_id )").eq("profile_id", userId);
+  const autres = (partagees ?? [])
+    .map((p) => p.liste as unknown as ListeBrute & { commune_id: string })
+    .filter((l) => l && l.commune_id === communeId);
+  return [{ id: mienne.id, proprietaire_id: userId }, ...autres.map(({ id, proprietaire_id }) => ({ id, proprietaire_id }))];
+}
+
+/** La liste est accessible à l'utilisateur ; `aMoi` = il en est propriétaire. */
+export async function accesListe(
+  a: Acces, listeId: string,
+): Promise<{ id: string; proprietaire_id: string | null; aMoi: boolean } | null> {
+  const { data: l } = await a.service.from("tache_listes").select("id, proprietaire_id, commune_id")
+    .eq("id", listeId).maybeSingle();
+  if (!l || l.commune_id !== a.communeId) return null;
+  if (l.proprietaire_id === a.userId) return { id: l.id as string, proprietaire_id: a.userId, aMoi: true };
+  const { data: p } = await a.service.from("tache_liste_partages").select("profile_id")
+    .eq("liste_id", listeId).eq("profile_id", a.userId).maybeSingle();
+  return p ? { id: l.id as string, proprietaire_id: l.proprietaire_id as string | null, aMoi: false } : null;
+}
+
+/** La tâche existe, n'est pas supprimée et sa liste est accessible. */
+export async function accesTache(a: Acces, id: string): Promise<
+  { tache: Tache; liste: { id: string; proprietaire_id: string | null; aMoi: boolean } } | null
+> {
+  const { data } = await a.service.from("taches").select(COLONNES_TACHE)
+    .eq("id", id).eq("commune_id", a.communeId).is("deleted_at", null).maybeSingle();
+  if (!data) return null;
+  const liste = await accesListe(a, (data as Tache).liste_id);
+  return liste ? { tache: data as Tache, liste } : null;
+}
+
+/** Propriétaire + personnes avec qui la liste est partagée. */
+export async function membresListe(service: Service, liste: { id: string; proprietaire_id: string | null }): Promise<string[]> {
+  const { data } = await service.from("tache_liste_partages").select("profile_id").eq("liste_id", liste.id);
+  return [...new Set([...(liste.proprietaire_id ? [liste.proprietaire_id] : []), ...(data ?? []).map((p) => p.profile_id as string)])];
+}
+
+/** « Pour » : un membre de la liste (ou null). */
+export async function verifierPour(service: Service, liste: { id: string; proprietaire_id: string | null }, v: unknown): Promise<string | null> {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v !== "string" || !(await membresListe(service, liste)).includes(v)) {
+    throw new Error("Cette personne n'a pas accès à la liste");
+  }
+  return v;
+}
+
+/** Personnes avec qui le propriétaire peut partager : comptes de la commune qui ont le module. */
+export async function candidatsPartage(service: Service, communeId: string, proprietaire: string): Promise<PersonneTache[]> {
+  return (await equipe(service, communeId))
+    .filter((p) => p.avecModule && p.id !== proprietaire)
+    .map(({ id, nom, fonction }) => ({ id, nom, fonction }));
+}
+
+/**
+ * Données de l'écran pour une liste (par défaut la sienne). null si la
+ * liste demandée n'est pas accessible.
+ */
+export async function chargerTaches(a: Acces, listeId?: string | null): Promise<DonneesTaches | null> {
+  const { service, communeId, userId } = a;
+  const [brutes, personnes, ticketsActif] = await Promise.all([
+    listesAccessibles(service, communeId, userId),
+    equipe(service, communeId),
+    isModuleActive("tickets"),
+  ]);
+  const choisie = listeId ? brutes.find((l) => l.id === listeId) : brutes[0];
+  if (!choisie) return null;
+
+  const nomDe = (id: string | null) => personnes.find((p) => p.id === id)?.nom ?? null;
+  const listes: ListeTaches[] = trierListes(brutes.map((l) => ({
+    id: l.id, proprietaire_id: l.proprietaire_id, a_moi: l.proprietaire_id === userId,
+    nom: nomListe(l.proprietaire_id, userId, nomDe(l.proprietaire_id)),
+  })));
+  const liste = listes.find((l) => l.id === choisie.id)!;
+
   // Tâches faites : les 90 derniers jours suffisent à l'écran.
   const depuis = new Date(Date.now() - 90 * 86_400_000).toISOString();
-  const [{ data: ouvertes }, { data: faites }, personnes, ticketsActif] = await Promise.all([
-    service.from("taches").select(COLONNES_TACHE).eq("commune_id", communeId).is("deleted_at", null).is("fait_at", null),
-    service.from("taches").select(COLONNES_TACHE).eq("commune_id", communeId).is("deleted_at", null)
+  const [{ data: ouvertes }, { data: faites }, membres] = await Promise.all([
+    service.from("taches").select(COLONNES_TACHE).eq("liste_id", liste.id).is("deleted_at", null).is("fait_at", null),
+    service.from("taches").select(COLONNES_TACHE).eq("liste_id", liste.id).is("deleted_at", null)
       .gte("fait_at", depuis).order("fait_at", { ascending: false }).limit(200),
-    personnesAvecModule(service, communeId),
-    isModuleActive("tickets"),
+    membresListe(service, liste),
   ]);
   const taches = [...(ouvertes ?? []), ...(faites ?? [])] as Tache[];
   const ids = taches.map((t) => t.id);
@@ -62,31 +174,16 @@ export async function chargerTaches(service: Service, communeId: string, moi: st
       : Promise.resolve({ data: [] }),
   ]);
   return {
+    liste,
+    listes,
     taches,
     commentaires: (commentaires ?? []) as CommentaireTache[],
-    personnes,
+    personnes: personnes.map(({ id, nom, fonction }) => ({ id, nom, fonction })),
+    membres,
+    partages: membres.filter((id) => id !== liste.proprietaire_id),
+    candidatsPartage: liste.a_moi ? await candidatsPartage(service, communeId, userId) : [],
     tickets: (tickets ?? []) as TicketLie[],
-    moi,
+    moi: userId,
     ticketsActif,
   };
-}
-
-/** La tâche existe, n'est pas supprimée et appartient à la commune. */
-export async function chargerTache(service: Service, communeId: string, id: string): Promise<Tache | null> {
-  const { data } = await service.from("taches").select(COLONNES_TACHE)
-    .eq("id", id).eq("commune_id", communeId).is("deleted_at", null).maybeSingle();
-  return (data as Tache | null) ?? null;
-}
-
-/** La personne « pour » a le module dans la commune (ou null). */
-export async function verifierPour(service: Service, communeId: string, v: unknown): Promise<string | null> {
-  if (v === null || v === undefined || v === "") return null;
-  if (typeof v !== "string") throw new Error("Personne inconnue");
-  const personnes = await personnesAvecModule(service, communeId);
-  if (!personnes.some((p) => p.id === v)) throw new Error("Personne inconnue");
-  return v;
-}
-
-export function erreur(e: unknown, status = 400) {
-  return NextResponse.json({ error: e instanceof Error ? e.message : "Erreur" }, { status });
 }

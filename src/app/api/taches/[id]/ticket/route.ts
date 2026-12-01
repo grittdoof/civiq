@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isModuleActive } from "@/lib/module-guard";
-import { accesTaches, chargerTache, erreur, personnesAvecModule } from "@/lib/taches/server";
+import { accesTache, accesTaches, erreur, introuvable } from "@/lib/taches/server";
 import { descriptionTicket, nomCourt, type CommentaireTache } from "@/lib/taches/taches";
 import { createTicket } from "@/lib/tickets/mutations";
 import { listerCategories } from "@/lib/tickets/categories-server";
@@ -26,9 +26,9 @@ async function garde(id: string) {
   if (!(await isModuleActive("tickets"))) {
     return { ok: false as const, response: NextResponse.json({ error: "Le module Tickets n'est pas actif pour votre compte" }, { status: 403 }) };
   }
-  const tache = await chargerTache(acces.service, acces.communeId, id);
-  if (!tache) return { ok: false as const, response: NextResponse.json({ error: "Tâche introuvable" }, { status: 404 }) };
-  return { ...acces, tache };
+  const trouve = await accesTache(acces, id);
+  if (!trouve) return { ok: false as const, response: introuvable() };
+  return { ...acces, tache: trouve.tache };
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -71,12 +71,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     ? body.categorie_id
     : (await reglagesParDefautRappel(service, communeId)).categorieId;
 
-  const [{ data: commentaires }, personnes] = await Promise.all([
-    service.from("tache_commentaires").select("id, tache_id, auteur_id, contenu, created_at")
-      .eq("tache_id", id).is("deleted_at", null),
-    personnesAvecModule(service, communeId),
-  ]);
-  const noms = new Map(personnes.map((p) => [p.id, nomCourt(p.nom)]));
+  const { data: commentaires } = await service.from("tache_commentaires")
+    .select("id, tache_id, auteur_id, contenu, created_at").eq("tache_id", id).is("deleted_at", null);
+  const auteurs = [...new Set((commentaires ?? []).map((c) => c.auteur_id as string | null).filter((x): x is string => !!x))];
+  const { data: profils } = auteurs.length > 0
+    ? await service.from("profiles").select("id, full_name").in("id", auteurs)
+    : { data: [] as Array<{ id: string; full_name: string | null }> };
+  const noms = new Map((profils ?? []).map((p) => [p.id as string, nomCourt(p.full_name as string | null)]));
 
   let cree: { id: string; numero: number };
   try {

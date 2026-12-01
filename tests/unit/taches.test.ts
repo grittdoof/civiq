@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  nomListe, trierListes, validerPartage,
   dateRaccourci, descriptionTicket, libelleEcheance, nomCourt, organiser, sectionDe,
   validerCommentaire, validerEcheance, validerObjet, type Tache,
 } from "@/lib/taches/taches";
@@ -8,7 +9,7 @@ const AUJ = "2026-12-01";
 
 function tache(p: Partial<Tache>): Tache {
   return {
-    id: p.id ?? Math.random().toString(36), objet: p.objet ?? "x", echeance: p.echeance ?? null,
+    id: p.id ?? Math.random().toString(36), liste_id: "l", objet: p.objet ?? "x", echeance: p.echeance ?? null,
     pour_id: p.pour_id ?? null, fait_at: p.fait_at ?? null, fait_par: null, fait_auto: false,
     ticket_id: null, created_by: null, created_at: p.created_at ?? "2026-11-01T10:00:00Z",
   };
@@ -88,5 +89,27 @@ describe("divers", () => {
     ], (id) => (id === "a" ? "Alice" : "Bob"));
     expect(texte.indexOf("premier")).toBeLessThan(texte.indexOf("deuxième"));
     expect(texte).toContain("Alice");
+  });
+});
+
+describe("listes", () => {
+  it("nom de liste", () => {
+    expect(nomListe("moi", "moi", "Claire Bougie")).toBe("Ma liste");
+    expect(nomListe("c", "moi", "Claire Bougie")).toBe("Liste de Claire B.");
+    expect(nomListe(null, "moi", null)).toBe("Liste d'un compte supprimé");
+  });
+  it("ma liste en premier", () => {
+    const l = trierListes([
+      { id: "2", proprietaire_id: "b", nom: "Liste de Zoé", a_moi: false },
+      { id: "3", proprietaire_id: "c", nom: "Liste de Anne", a_moi: false },
+      { id: "1", proprietaire_id: "moi", nom: "Ma liste", a_moi: true },
+    ]);
+    expect(l.map((x) => x.id)).toEqual(["1", "3", "2"]);
+  });
+  it("partage : candidats seulement, sans doublon ni propriétaire", () => {
+    expect(validerPartage(["a", "a", "moi"], ["a", "b"], "moi")).toEqual(["a"]);
+    expect(validerPartage([], ["a"], "moi")).toEqual([]);
+    expect(() => validerPartage(["x"], ["a"], "moi")).toThrow();
+    expect(() => validerPartage("a", ["a"], "moi")).toThrow();
   });
 });

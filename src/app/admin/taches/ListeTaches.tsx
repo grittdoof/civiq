@@ -2,19 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronDown, Loader2, MessageSquare, Plus, Ticket, Trash2, User, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarDays, ChevronDown, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase-browser";
 import {
   RACCOURCIS, aujourdhuiParis, dateRaccourci, libelleEcheance, nomCourt, organiser, sectionDe,
   type CommentaireTache, type DonneesTaches, type Filtre, type Tache,
 } from "@/lib/taches/taches";
 import FaireUnTicket from "./FaireUnTicket";
+import PartageListe from "./PartageListe";
 
 // ═══════════════════════════════════════════════════════════════
-// Liste de tâches partagée : saisie en une ligne, case à cocher qui
-// raye, détail dépliable (objet, échéance, « pour », commentaires,
-// passerelle vers un ticket). Mise à jour en direct quand une autre
-// personne modifie la liste.
+// Une liste de tâches (la sienne, privée, ou une liste partagée avec
+// soi) : saisie en une ligne, case à cocher qui raye, détail dépliable
+// (objet, échéance, « pour », commentaires, passerelle vers un ticket).
+// Le propriétaire partage sa liste en entier ; mise à jour en direct
+// quand une autre personne la modifie.
 // ═══════════════════════════════════════════════════════════════
 
 const DATE_HEURE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
@@ -26,8 +29,10 @@ async function appel<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export default function ListeTaches({ initial, communeId }: { initial: DonneesTaches; communeId: string }) {
+export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
+  const router = useRouter();
   const [donnees, setDonnees] = useState(initial);
+  const [partageOuvert, setPartageOuvert] = useState(false);
   const [filtre, setFiltre] = useState<Filtre>("toutes");
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [voirFaites, setVoirFaites] = useState(false);
@@ -37,16 +42,18 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
   const [ticketPour, setTicketPour] = useState<Tache | null>(null);
   const aujourdhui = aujourdhuiParis();
 
-  const { taches, commentaires, personnes, tickets, moi, ticketsActif } = donnees;
+  const { liste, listes, taches, commentaires, personnes, membres, partages, tickets, moi, ticketsActif } = donnees;
+  const partagee = membres.length > 1;
   const nomDe = useCallback(
     (id: string | null) => (id ? nomCourt(personnes.find((p) => p.id === id)?.nom) : "?"), [personnes]);
 
   // ─── Rechargement (temps réel, retour sur l'onglet) ───
   const recharger = useCallback(async () => {
-    try {
-      setDonnees(await appel<DonneesTaches>("/api/taches"));
-    } catch { /* hors ligne : on garde l'affichage */ }
-  }, []);
+    const res = await fetch(`/api/taches?liste=${liste.id}`, { cache: "no-store" }).catch(() => null);
+    if (!res) return; // hors ligne : on garde l'affichage
+    if (res.status === 404) { router.replace("/admin/taches"); router.refresh(); return; } // partage retiré
+    if (res.ok) setDonnees(await res.json());
+  }, [liste.id, router]);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rechargerBientot = useCallback(() => {
     if (minuteur.current) clearTimeout(minuteur.current);
@@ -55,9 +62,10 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
 
   useEffect(() => {
     const supabase = createClient();
-    const canal = supabase.channel(`taches-${communeId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "taches", filter: `commune_id=eq.${communeId}` }, rechargerBientot)
+    const canal = supabase.channel(`taches-${liste.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "taches", filter: `liste_id=eq.${liste.id}` }, rechargerBientot)
       .on("postgres_changes", { event: "*", schema: "public", table: "tache_commentaires" }, rechargerBientot)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tache_liste_partages", filter: `liste_id=eq.${liste.id}` }, rechargerBientot)
       .subscribe();
     const auRetour = () => { if (document.visibilityState === "visible") rechargerBientot(); };
     document.addEventListener("visibilitychange", auRetour);
@@ -67,7 +75,7 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
       document.removeEventListener("visibilitychange", auRetour);
       window.removeEventListener("online", rechargerBientot);
     };
-  }, [communeId, rechargerBientot]);
+  }, [liste.id, rechargerBientot]);
 
   // ─── Mises à jour locales ───
   const remplacer = (t: Tache) => setDonnees((d) => ({ ...d, taches: d.taches.map((x) => (x.id === t.id ? t : x)) }));
@@ -118,12 +126,12 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
   async function ajouter(saisie: { objet: string; echeance: string | null; pour_id: string | null }) {
     setErreur(null);
     const provisoire: Tache = {
-      id: `tmp-${Date.now()}`, ...saisie, fait_at: null, fait_par: null, fait_auto: false,
+      id: `tmp-${Date.now()}`, liste_id: liste.id, ...saisie, fait_at: null, fait_par: null, fait_auto: false,
       ticket_id: null, created_by: moi, created_at: new Date().toISOString(),
     };
     setDonnees((d) => ({ ...d, taches: [...d.taches, provisoire] }));
     try {
-      const { tache } = await appel<{ tache: Tache }>("/api/taches", { method: "POST", body: JSON.stringify(saisie) });
+      const { tache } = await appel<{ tache: Tache }>("/api/taches", { method: "POST", body: JSON.stringify({ ...saisie, liste_id: liste.id }) });
       setDonnees((d) => ({ ...d, taches: d.taches.map((x) => (x.id === provisoire.id ? tache : x)) }));
       return true;
     } catch (e) {
@@ -172,7 +180,7 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
       basculer={() => setOuverte((o) => (o === t.id ? null : t.id))}
       cocher={(f) => cocher(t, f)}
       modifier={(c) => modifier(t, c)}
-      supprimer={() => supprimer(t)}
+      supprimer={liste.a_moi ? () => supprimer(t) : null}
       commenter={(txt) => commenter(t, txt)}
       retirerCommentaire={retirerCommentaire}
       commentaires={commentaires.filter((c) => c.tache_id === t.id)}
@@ -186,7 +194,7 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
         taches: d.taches.map((x) => (x.id === t.id ? { ...x, ticket_id: ticket.id } : x)),
         tickets: [...d.tickets, { id: ticket.id, numero: ticket.numero, statut: "nouveau" }],
       }))}
-      personnes={personnes}
+      personnes={personnes.filter((p) => membres.includes(p.id))}
       moi={moi}
       nomDe={nomDe}
     />
@@ -195,19 +203,54 @@ export default function ListeTaches({ initial, communeId }: { initial: DonneesTa
   return (
     <main className="civiq-main td-page">
       <header className="td-entete">
-        <div>
+        <div className="td-entete-titre">
           <h1 className="civiq-page-title">Tâches</h1>
-          <p className="td-sous-titre">La liste partagée de la mairie{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</p>
+          {listes.length > 1 ? (
+            <label className="td-choix-liste">
+              <span className="td-sr">Liste affichée</span>
+              <select value={liste.id} onChange={(e) => router.push(`/admin/taches?liste=${e.target.value}`)}>
+                {listes.map((l) => <option key={l.id} value={l.id}>{l.nom}</option>)}
+              </select>
+            </label>
+          ) : null}
         </div>
-        <div className="td-filtres" role="group" aria-label="Afficher">
-          <button type="button" aria-pressed={filtre === "toutes"} onClick={() => setFiltre("toutes")}>Toutes</button>
-          <button type="button" aria-pressed={filtre === "pour_moi"} onClick={() => setFiltre("pour_moi")}>
-            Pour moi{pourMoi > 0 ? <span className="td-compte">{pourMoi}</span> : null}
-          </button>
-        </div>
+        {partagee && (
+          <div className="td-filtres" role="group" aria-label="Afficher">
+            <button type="button" aria-pressed={filtre === "toutes"} onClick={() => setFiltre("toutes")}>Toutes</button>
+            <button type="button" aria-pressed={filtre === "pour_moi"} onClick={() => setFiltre("pour_moi")}>
+              Pour moi{pourMoi > 0 ? <span className="td-compte">{pourMoi}</span> : null}
+            </button>
+          </div>
+        )}
       </header>
 
-      <Saisie personnes={personnes} moi={moi} aujourdhui={aujourdhui} ajouter={ajouter} />
+      <div className="td-bandeau-liste">
+        {liste.a_moi ? (
+          partages.length === 0 ? (
+            <span><Lock size={14} aria-hidden /> Liste privée : vous seul la voyez{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</span>
+          ) : (
+            <span><Users size={14} aria-hidden /> Partagée avec {partages.map(nomDe).join(", ")}{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</span>
+          )
+        ) : (
+          <span><Users size={14} aria-hidden /> {liste.nom}, partagée avec vous{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</span>
+        )}
+        {liste.a_moi && !partageOuvert && (
+          <button type="button" className="civiq-btn civiq-btn-outline civiq-btn-sm" onClick={() => setPartageOuvert(true)}>
+            <Users size={14} aria-hidden /> {partages.length === 0 ? "Partager" : "Modifier le partage"}
+          </button>
+        )}
+      </div>
+
+      {partageOuvert && (
+        <PartageListe
+          candidats={donnees.candidatsPartage}
+          partages={partages}
+          fermer={() => setPartageOuvert(false)}
+          enregistre={(ids) => setDonnees((d) => ({ ...d, partages: ids, membres: [moi, ...ids] }))}
+        />
+      )}
+
+      <Saisie personnes={personnes.filter((p) => membres.includes(p.id))} moi={moi} aujourdhui={aujourdhui} ajouter={ajouter} />
 
       {erreur && (
         <p role="alert" className="td-erreur">
@@ -332,7 +375,8 @@ interface LigneProps {
   basculer: () => void;
   cocher: (fait: boolean) => void;
   modifier: (champs: Record<string, unknown>) => void;
-  supprimer: () => void;
+  /** null : pas le propriétaire de la liste. */
+  supprimer: (() => void) | null;
   commenter: (contenu: string) => Promise<void>;
   retirerCommentaire: (c: CommentaireTache) => void;
   commentaires: CommentaireTache[];
@@ -439,13 +483,13 @@ function DetailTache(p: LigneProps) {
           <span>Échéance</span>
           <input type="date" value={t.echeance ?? ""} onChange={(e) => p.modifier({ echeance: e.target.value || null })} />
         </label>
-        <label className="td-champ">
+        {(p.personnes.length > 1 || t.pour_id) && <label className="td-champ">
           <span>Pour</span>
           <select value={t.pour_id ?? ""} onChange={(e) => p.modifier({ pour_id: e.target.value || null })}>
             <option value="">Personne en particulier</option>
             {p.personnes.map((x) => <option key={x.id} value={x.id}>{x.id === p.moi ? `${x.nom} (moi)` : x.nom}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
 
       <div className="td-commentaires">
@@ -495,9 +539,11 @@ function DetailTache(p: LigneProps) {
         <span className="td-auteur">
           Ajoutée par {p.nomDe(t.created_by)} · {DATE_HEURE.format(new Date(t.created_at))}
         </span>
-        <button type="button" className="civiq-btn civiq-btn-ghost td-supprimer" onClick={p.supprimer}>
-          <Trash2 size={15} aria-hidden /> Supprimer
-        </button>
+        {p.supprimer && (
+          <button type="button" className="civiq-btn civiq-btn-ghost td-supprimer" onClick={p.supprimer}>
+            <Trash2 size={15} aria-hidden /> Supprimer
+          </button>
+        )}
       </div>
     </div>
   );
