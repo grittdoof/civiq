@@ -17,7 +17,7 @@ const droits = (o: Partial<DroitsTicket> = {}): DroitsTicket => ({
 
 describe("page d'arrivée selon le profil", () => {
   it("chaque profil arrive au bon endroit", () => {
-    expect(pageAccueil({ role: "editor", fonction: "agent", ticketsActif: true })).toBe("/admin/tickets?vue=moi");
+    expect(pageAccueil({ role: "editor", fonction: "agent", ticketsActif: true })).toBe("/admin/tickets?vue=service");
     expect(pageAccueil({ role: "editor", fonction: "responsable_service", ticketsActif: true })).toBe("/admin/tickets?vue=service");
     expect(pageAccueil({ role: "editor", fonction: "adjoint", ticketsActif: true })).toBe("/admin/tickets?vue=service");
     expect(pageAccueil({ role: "editor", fonction: "accueil", ticketsActif: true })).toBe("/admin/tickets?vue=demandes");
@@ -38,7 +38,8 @@ describe("onglets de la liste", () => {
     expect(vuesDisponibles({ role: "editor", ligne: ligne("autre"), aDesServices: true })).toEqual([]);
   });
   it("onglet par défaut et libellé « Ma délégation »", () => {
-    expect(vueParDefaut("agent", ["moi", "service", "demandes"])).toBe("moi");
+    expect(vueParDefaut("agent", ["moi", "service", "demandes"])).toBe("service");
+    expect(vueParDefaut("agent", ["moi", "demandes"])).toBe("moi");
     expect(vueParDefaut("adjoint", ["moi", "demandes"])).toBe("moi");
     expect(vueParDefaut("maire", ["moi", "demandes", "tous"])).toBe("tous");
     expect(libelleVue("service", "adjoint")).toBe("Ma délégation");
@@ -51,7 +52,7 @@ describe("onglets de la liste", () => {
     ];
     const ids = (v: Parameters<typeof filtrerVue>[1]) => filtrerVue(liste, v, "moi", new Set(["s1"])).map((x) => x.id);
     expect(ids("moi")).toEqual(["a", "b"]);
-    expect(ids("service")).toEqual(["c"]);
+    expect(ids("service")).toEqual(["a", "b", "c"]);
     expect(ids("non_assignes")).toEqual(["c"]);
     expect(ids("demandes")).toEqual(["d"]);
     expect(ids("tous")).toHaveLength(4);

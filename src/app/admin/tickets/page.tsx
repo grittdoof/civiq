@@ -149,7 +149,7 @@ export default async function TicketsListPage({ searchParams }: Props) {
     return `/admin/tickets?${p.toString()}`;
   };
   const sousTitre = vue === "moi" ? "Les tickets qui vous sont assignés"
-    : vue === "service" ? "Les tickets de vos services"
+    : vue === "service" ? "Les tickets de vos services et ceux qui vous sont assignés"
     : vue === "non_assignes" ? "Les tickets à attribuer"
     : vue === "demandes" ? "Les tickets que vous avez créés"
     : "Tous les tickets que vous pouvez voir";
