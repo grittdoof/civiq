@@ -61,10 +61,21 @@ export async function maListe(service: Service, communeId: string, userId: strin
   const lire = () => service.from("tache_listes").select("id, commune_id").eq("proprietaire_id", userId).maybeSingle();
   let { data } = await lire();
   if (!data) {
-    await service.from("tache_listes").insert({ commune_id: communeId, proprietaire_id: userId });
-    ({ data } = await lire()); // deux ouvertures simultanées : l'index unique garde une seule liste
+    // La création renvoie directement la liste (relire juste après peut revenir vide).
+    const cree = await service.from("tache_listes")
+      .insert({ commune_id: communeId, proprietaire_id: userId })
+      .select("id, commune_id").single();
+    data = cree.data;
+    // Deux ouvertures simultanées : l'index unique garde une seule liste, on relit la gagnante.
+    for (let essai = 0; !data && essai < 3; essai++) {
+      if (essai > 0) await new Promise((r) => setTimeout(r, 200 * essai));
+      ({ data } = await lire());
+    }
+    if (!data) {
+      console.error("[taches] création de la liste impossible", cree.error);
+      throw new Error("Liste introuvable");
+    }
   }
-  if (!data) throw new Error("Liste introuvable");
   if (data.commune_id !== communeId) {
     // Compte rattaché à une autre commune depuis : la liste le suit, ses partages tombent.
     await service.from("tache_listes").update({ commune_id: communeId }).eq("id", data.id);
