@@ -1330,3 +1330,35 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 ### Itération (même session) — vue des agents, carte
 - **Arrivée des agents sur « Mon service »** (avant : « À moi », 2 tickets seulement pour un agent) ; « Mon service » inclut aussi les tickets qui lui sont assignés hors de son service. Agent sans service : repli sur « À moi ».
 - **Carte** : pas de fuite — un agent n'y voit que les tickets visibles (Services Techniques : 96 = 17 ouverts + 79 clôturés, sur 128 à la mairie). Filtre « Tous » renommé « Ouverts et clôturés » ; compteur « N géolocalisés sur M que vous pouvez voir ».
+
+## Session 36 — Module « Tâches » : la to-do list partagée de la mairie (2026-12-01)
+
+### Prompt de départ
+> « La secrétaire générale voudrait mettre sa to-do list en ligne : très simple, ajout facile (objet, commentaires, deadline), case à cocher qui raye, partagée avec le maire, et transformable en ticket d'intervention attribué à une personne ou un service. »
+
+### Décision
+**Module à part (`taches`), pas un onglet Tickets** : un ticket est une intervention (matrice de droits, service, délai cible, pilotage, page publique) ; des tâches de bureau fausseraient ces chiffres et alourdiraient la saisie. Passerelle tâche → ticket, sur le modèle signalement → projet. Choix validés : une seule liste partagée par commune ; notification à la personne « pour » ; la tâche convertie reste ouverte et se coche à la clôture du ticket ; pas de rappel du matin.
+
+### Livrés
+- **Migration 063** (**appliquée en prod le 2026-12-01**, avec le script d'activation, avant le merge — sans effet sur l'ancien code ; essai à blanc préalable : ticket résolu → tâche cochée, rouvert → décochée ; éditeur sans module / avec override : 0 ligne ; écriture client et anon refusées) : module `taches` au catalogue (sans activation), `user_a_module(text)` (SECURITY DEFINER, overrides compris), tables `taches` (objet ≤ 300, échéance, `pour_id`, `fait_at/fait_par/fait_auto`, `ticket_id`, suppression logique) et `tache_commentaires` ; FK vers `profiles` en SET NULL et **nommées** ; RLS en lecture seule (commune + module) pour le temps réel, écritures en service role ; publication `supabase_realtime` ; déclencheur `trg_tickets_taches` : ticket résolu/clos → tâche cochée (`fait_auto`), rouvert → décochée. Retour arrière : `supabase/rollback/063_taches_down.sql`.
+- `supabase/data/taches_activation_chateauneuf.sql` : active le module à Châteauneuf et le désactive (override) pour tous les comptes sauf `maire`, `dgs` et `secretaire` (choix du 2026-12-01 : Aurelien ARNAUD, CHAZETTE, compte « Mairie de Châteauneuf »).
+- `lib/taches/taches.ts` (pur, testé) : validation, raccourcis de date, sections (En retard, Aujourd'hui, 7 prochains jours, Plus tard, Sans date), filtre « Pour moi », libellés, description du ticket. `lib/taches/server.ts` : `accesTaches`, `personnesAvecModule`, `chargerTaches` (faites : 90 derniers jours).
+- API : `GET|POST /api/taches`, `PATCH|DELETE /api/taches/:id`, `POST /api/taches/:id/commentaires`, `DELETE …/commentaires/:cid` (auteur seul), `GET|POST /api/taches/:id/ticket` (`createTicket` : matrice, service par défaut, notifications ; catégorie proposée « Administratif » ; module Tickets requis).
+- Écran `/admin/taches` (menu : « Tâches » sous le tableau de bord) : saisie en une ligne + Entrée, puces de date, « Pour… » ; case ronde qui raye (fondu) puis descend dans « Terminées » ; détail dépliable (objet, échéance, pour, commentaires, Faire un ticket, supprimer) ; mise à jour en direct (postgres_changes → rechargement) et au retour sur l'onglet.
+- Tests : `tests/unit/taches.test.ts` (10) → 390 ✓ ; `tsc` 0 ; `next build` OK ; écran vérifié dans le navigateur (bureau + mobile 375 px, page de test temporaire, API simulée, non commitée).
+
+### Points d'attention
+- ⚠ Constat : la publication `supabase_realtime` de la production ne contenait **aucune table** avant 063 — le rafraîchissement en direct des tickets (`useTicketsRealtime`) ne fonctionne donc pas.
+- Activer le module pour une commune le donne à **tous** ses comptes équipe : restreindre par `profile_module_overrides` (comme le script).
+- Une tâche est visible de toutes les personnes qui ont le module dans la commune : pas de tâche privée.
+- Toute évolution de la règle « ticket fini » se fait dans `taches_suivre_ticket()` (SQL) et dans l'affichage (`resolu`, `clos`).
+
+### Itération (même session) — une liste par compte, partageable
+> « Les tâches sont propres à chaque compte : un agent qui a le module a sa propre liste et ne voit pas celle de la SGM, et inversement. Il peut choisir de la partager à qui il le souhaite. » — Choix : partage de **toute la liste** ; les personnes avec qui elle est partagée peuvent **ajouter, cocher, commenter, faire un ticket** ; seul le propriétaire supprime une tâche et gère le partage.
+- **Migration 064** (**appliquée en prod le 2026-12-01**, avant le merge ; essai à blanc préalable : propriétaire voit sa tâche ; maire super-admin et DGS non partagés → 0 ; maire après partage → 1 ; une seule liste par compte) : `tache_listes` (une par compte, créée à la première ouverture), `tache_liste_partages`, `taches.liste_id` obligatoire, `user_voit_liste(uuid)` ; RLS réécrites. **Le super-admin n'a pas d'exception** : une liste reste privée.
+- Serveur : `accesListe` / `accesTache` (miroir de `user_voit_liste`), `maListe`, `chargerTaches(acces, listeId)`. `PUT /api/taches/partage` (sa liste seulement ; candidats = comptes de la commune qui ont le module ; nouvelles personnes prévenues ; journal `taches.partage`). « Pour » limité aux membres de la liste. Suppression : propriétaire seul (403 sinon).
+- Écran : choix de la liste (« Ma liste », « Liste de Claire B. ») dans `?liste=`, bandeau « Liste privée : vous seul la voyez » / « Partagée avec … » / « … partagée avec vous », bouton « Partager » (`PartageListe`). Filtre « Pour moi » et champ « Pour » seulement si la liste est partagée. Partage retiré pendant la consultation → retour sur sa liste.
+- Tests : 393 ✓ ; `next build` OK ; écran et partage vérifiés dans le navigateur (page temporaire, API simulée).
+
+#### Point d'attention
+- Toute évolution de la règle d'accès se fait des deux côtés : `user_voit_liste()` (SQL) et `accesListe()` (TS).
