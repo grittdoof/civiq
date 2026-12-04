@@ -1362,3 +1362,19 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 
 #### Point d'attention
 - Toute évolution de la règle d'accès se fait des deux côtés : `user_voit_liste()` (SQL) et `accesListe()` (TS).
+
+## Session 37 — Tâches : thématiques, mention « urgent », listes côte à côte (2026-12-04)
+
+### Prompt de départ
+> « Laetitia Chazette a créé sa première liste et l'a partagée à monsieur le maire. Classer par thématique RH, finance, etc. ; une option urgent qui fait passer la tâche en rouge ; voir plusieurs listes sur une même page en version desktop, comme un Kanban. »
+
+### Livrés
+- **Migration 065** (**appliquée en prod le 2026-12-04**, avant le merge, après essai à blanc `DRYRUN_OK themes=7 urgentes=1` ; le nouveau code lit `tache_thematiques`, `taches.thematique_id`, `taches.urgent` ; l'ancien code la supporte) : table `tache_thematiques` (par commune, nom unique sans casse, couleur parmi une palette de 7, ordre, suppression logique, FK nommées SET NULL), `tache_thematiques_seed()` (7 thématiques par défaut à la première ouverture : RH, Finances, Conseil municipal, Urbanisme & travaux, Écoles & jeunesse, Associations & vie locale, Administration générale ; service role seul), `taches.thematique_id` (SET NULL), `taches.urgent` ; RLS lecture commune + module, temps réel. Retour arrière : `supabase/rollback/065_taches_thematiques_urgent_down.sql`.
+- **Thématiques** : communes à toutes les listes de la commune ; « + Nouvelle thématique… » sur place (saisie rapide et détail), toute personne qui a le module (`POST /api/taches/thematiques`, renvoie l'existante si même nom). Étiquette colorée sur chaque tâche, filtre par thématique (puces), **classement « Par échéance » / « Par thématique »** (sections par thématique, « Sans thématique » à la fin), mémorisé sur l'appareil (`localStorage`).
+- **Urgent** : bouton « Urgent » à la saisie, interrupteur dans le détail ; tâche en rouge (filet + fond + badge), en tête de sa section ; compteur « N urgentes » en tête de colonne ; notification « Tâche urgente pour vous ».
+- **Listes côte à côte** : `TableauTaches` charge toutes les listes accessibles (`chargerTableau`) ; ≥ 1024 px une colonne par liste (fond gris, défilement horizontal au-delà de l'écran) ; mobile : onglets, une liste à la fois (`?liste=`). Chaque colonne (`ListeTaches`) garde son temps réel ; les filtres et le classement sont communs.
+- Logique pure : `organiser(taches, jour, { filtre, moi, thematique, classement, thematiques })`, `filtrer`, `couleurSuivante`, `validerNomThematique`, `memeNom`. Tests : `taches.test.ts` (17) → 397 ✓ ; `next build` OK ; écran vérifié dans le navigateur (bureau 1440 px + mobile 375 px, page de test temporaire, API simulée, non commitée).
+
+### Points d'attention
+- Pas d'écran pour renommer ou retirer une thématique (colonne `deleted_at` prête) : à ajouter si des doublons apparaissent.
+- Les couleurs des thématiques sont des clés (`marine`, `bleu`, `sarcelle`, `vert`, `ambre`, `prune`, `gris`) traduites en tokens dans `taches.css` (`.td-theme-*`) ; le rouge est réservé à « urgent ».

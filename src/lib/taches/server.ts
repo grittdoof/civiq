@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { requireModule, isModuleActive } from "@/lib/module-guard";
 import { createServiceClient } from "@/lib/supabase-server";
 import {
-  nomListe, trierListes,
-  type CommentaireTache, type DonneesTaches, type ListeTaches, type PersonneTache, type Tache, type TicketLie,
+  memeNom, nomListe, trierListes,
+  type CommentaireTache, type DonneesTaches, type ListeTaches, type PersonneTache, type Tache, type Thematique, type TicketLie,
 } from "./taches";
 
 // ═══════════════════════════════════════════════════════════════
@@ -18,7 +18,7 @@ import {
 export type Service = Awaited<ReturnType<typeof createServiceClient>>;
 
 export const COLONNES_TACHE =
-  "id, liste_id, objet, echeance, pour_id, fait_at, fait_par, fait_auto, ticket_id, created_by, created_at";
+  "id, liste_id, objet, echeance, pour_id, fait_at, fait_par, fait_auto, ticket_id, thematique_id, urgent, created_by, created_at";
 
 export interface Acces { communeId: string; userId: string; service: Service }
 
@@ -143,27 +143,70 @@ export async function candidatsPartage(service: Service, communeId: string, prop
     .map(({ id, nom, fonction }) => ({ id, nom, fonction }));
 }
 
-/**
- * Données de l'écran pour une liste (par défaut la sienne). null si la
- * liste demandée n'est pas accessible.
- */
-export async function chargerTaches(a: Acces, listeId?: string | null): Promise<DonneesTaches | null> {
+// ─── Thématiques ───
+
+/** Thématiques de la commune (proposées par défaut à la première ouverture). */
+export async function thematiquesDe(service: Service, communeId: string): Promise<Thematique[]> {
+  const lire = () => service.from("tache_thematiques").select("id, nom, couleur, ordre")
+    .eq("commune_id", communeId).is("deleted_at", null).order("ordre").order("nom");
+  let { data } = await lire();
+  if (!data || data.length === 0) {
+    const { error } = await service.rpc("tache_thematiques_seed", { p_commune: communeId });
+    if (error) console.error("[taches] thématiques par défaut:", error);
+    ({ data } = await lire());
+  }
+  return (data ?? []) as Thematique[];
+}
+
+/** Thématique : null, ou une thématique active de la commune. */
+export async function verifierThematique(service: Service, communeId: string, v: unknown): Promise<string | null> {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v !== "string") throw new Error("Thématique invalide");
+  const { data } = await service.from("tache_thematiques").select("id")
+    .eq("id", v).eq("commune_id", communeId).is("deleted_at", null).maybeSingle();
+  if (!data) throw new Error("Thématique inconnue");
+  return v;
+}
+
+/** Thématique du même nom (casse et espaces ignorés), s'il y en a une. */
+export function thematiqueDuMemeNom(thematiques: Thematique[], nom: string): Thematique | undefined {
+  return thematiques.find((t) => memeNom(t.nom, nom));
+}
+
+// ─── Chargement de l'écran ───
+
+interface Contexte {
+  listes: ListeTaches[];
+  personnes: PersonneTache[];
+  thematiques: Thematique[];
+  ticketsActif: boolean;
+  candidats: PersonneTache[];
+}
+
+async function contexte(a: Acces): Promise<Contexte> {
   const { service, communeId, userId } = a;
-  const [brutes, personnes, ticketsActif] = await Promise.all([
+  const [brutes, equipeCommune, ticketsActif, thematiques] = await Promise.all([
     listesAccessibles(service, communeId, userId),
     equipe(service, communeId),
     isModuleActive("tickets"),
+    thematiquesDe(service, communeId),
   ]);
-  const choisie = listeId ? brutes.find((l) => l.id === listeId) : brutes[0];
-  if (!choisie) return null;
-
-  const nomDe = (id: string | null) => personnes.find((p) => p.id === id)?.nom ?? null;
+  const nomDe = (id: string | null) => equipeCommune.find((p) => p.id === id)?.nom ?? null;
   const listes: ListeTaches[] = trierListes(brutes.map((l) => ({
     id: l.id, proprietaire_id: l.proprietaire_id, a_moi: l.proprietaire_id === userId,
     nom: nomListe(l.proprietaire_id, userId, nomDe(l.proprietaire_id)),
   })));
-  const liste = listes.find((l) => l.id === choisie.id)!;
+  return {
+    listes,
+    personnes: equipeCommune.map(({ id, nom, fonction }) => ({ id, nom, fonction })),
+    thematiques,
+    ticketsActif,
+    candidats: equipeCommune.filter((p) => p.avecModule && p.id !== userId).map(({ id, nom, fonction }) => ({ id, nom, fonction })),
+  };
+}
 
+async function donneesListe(a: Acces, ctx: Contexte, liste: ListeTaches): Promise<DonneesTaches> {
+  const { service, userId } = a;
   // Tâches faites : les 90 derniers jours suffisent à l'écran.
   const depuis = new Date(Date.now() - 90 * 86_400_000).toISOString();
   const [{ data: ouvertes }, { data: faites }, membres] = await Promise.all([
@@ -186,15 +229,32 @@ export async function chargerTaches(a: Acces, listeId?: string | null): Promise<
   ]);
   return {
     liste,
-    listes,
+    listes: ctx.listes,
     taches,
     commentaires: (commentaires ?? []) as CommentaireTache[],
-    personnes: personnes.map(({ id, nom, fonction }) => ({ id, nom, fonction })),
+    personnes: ctx.personnes,
     membres,
     partages: membres.filter((id) => id !== liste.proprietaire_id),
-    candidatsPartage: liste.a_moi ? await candidatsPartage(service, communeId, userId) : [],
+    candidatsPartage: liste.a_moi ? ctx.candidats : [],
     tickets: (tickets ?? []) as TicketLie[],
+    thematiques: ctx.thematiques,
     moi: userId,
-    ticketsActif,
+    ticketsActif: ctx.ticketsActif,
   };
+}
+
+/**
+ * Données de l'écran pour une liste (par défaut la sienne). null si la
+ * liste demandée n'est pas accessible.
+ */
+export async function chargerTaches(a: Acces, listeId?: string | null): Promise<DonneesTaches | null> {
+  const ctx = await contexte(a);
+  const liste = listeId ? ctx.listes.find((l) => l.id === listeId) : ctx.listes[0];
+  return liste ? donneesListe(a, ctx, liste) : null;
+}
+
+/** Toutes les listes accessibles (la sienne d'abord), pour l'affichage en colonnes. */
+export async function chargerTableau(a: Acces): Promise<DonneesTaches[]> {
+  const ctx = await contexte(a);
+  return Promise.all(ctx.listes.map((l) => donneesListe(a, ctx, l)));
 }

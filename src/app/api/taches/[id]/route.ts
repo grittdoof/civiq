@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { accesTache, accesTaches, erreur, introuvable, verifierPour, COLONNES_TACHE } from "@/lib/taches/server";
+import { accesTache, accesTaches, erreur, introuvable, verifierPour, verifierThematique, COLONNES_TACHE } from "@/lib/taches/server";
 import { validerEcheance, validerObjet } from "@/lib/taches/taches";
 import { sendTicketNotification } from "@/lib/tickets/push";
 
 // ═══════════════════════════════════════════════════════════════
-// PATCH  /api/taches/:id — { objet?, echeance?, pour_id?, fait? }
+// PATCH  /api/taches/:id — { objet?, echeance?, pour_id?, thematique_id?, urgent?, fait? }
 //        (propriétaire de la liste ou personne avec qui elle est partagée)
 // DELETE /api/taches/:id — suppression logique, propriétaire de la liste seul
 // ═══════════════════════════════════════════════════════════════
@@ -26,6 +26,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if ("objet" in body) maj.objet = validerObjet(body.objet);
     if ("echeance" in body) maj.echeance = validerEcheance(body.echeance);
     if ("pour_id" in body) maj.pour_id = await verifierPour(service, liste, body.pour_id);
+    if ("thematique_id" in body) maj.thematique_id = await verifierThematique(service, acces.communeId, body.thematique_id);
+    if ("urgent" in body) {
+      if (typeof body.urgent !== "boolean") throw new Error("Valeur invalide");
+      maj.urgent = body.urgent;
+    }
     if ("fait" in body) {
       if (typeof body.fait !== "boolean") throw new Error("Valeur invalide");
       maj.fait_at = body.fait ? (tache.fait_at ?? new Date().toISOString()) : null;

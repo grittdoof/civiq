@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  nomListe, trierListes, validerPartage,
+  nomListe, trierListes, validerPartage, couleurSuivante, memeNom, validerNomThematique, type Thematique,
   dateRaccourci, descriptionTicket, libelleEcheance, nomCourt, organiser, sectionDe,
   validerCommentaire, validerEcheance, validerObjet, type Tache,
 } from "@/lib/taches/taches";
@@ -11,7 +11,8 @@ function tache(p: Partial<Tache>): Tache {
   return {
     id: p.id ?? Math.random().toString(36), liste_id: "l", objet: p.objet ?? "x", echeance: p.echeance ?? null,
     pour_id: p.pour_id ?? null, fait_at: p.fait_at ?? null, fait_par: null, fait_auto: false,
-    ticket_id: null, created_by: null, created_at: p.created_at ?? "2026-11-01T10:00:00Z",
+    ticket_id: null, thematique_id: p.thematique_id ?? null, urgent: p.urgent ?? false,
+    created_by: null, created_at: p.created_at ?? "2026-11-01T10:00:00Z",
   };
 }
 
@@ -71,7 +72,7 @@ describe("organiser", () => {
     expect(faites.map((t) => t.id)).toEqual(["f", "e"]);
   });
   it("filtre « pour moi »", () => {
-    const { sections } = organiser(liste, AUJ, "pour_moi", "moi");
+    const { sections } = organiser(liste, AUJ, { filtre: "pour_moi", moi: "moi" });
     expect(sections.flatMap((s) => s.taches.map((t) => t.id))).toEqual(["d"]);
   });
 });
@@ -111,5 +112,41 @@ describe("listes", () => {
     expect(validerPartage([], ["a"], "moi")).toEqual([]);
     expect(() => validerPartage(["x"], ["a"], "moi")).toThrow();
     expect(() => validerPartage("a", ["a"], "moi")).toThrow();
+  });
+});
+
+describe("thématiques et urgence", () => {
+  const themes: Thematique[] = [
+    { id: "rh", nom: "RH", couleur: "prune", ordre: 10 },
+    { id: "fin", nom: "Finances", couleur: "vert", ordre: 20 },
+  ];
+  const liste = [
+    tache({ id: "a", echeance: "2026-12-03", thematique_id: "fin" }),
+    tache({ id: "b", echeance: "2026-12-05", thematique_id: "fin", urgent: true }),
+    tache({ id: "c", thematique_id: "rh" }),
+    tache({ id: "d" }),
+    tache({ id: "e", thematique_id: "supprimee" }),
+  ];
+  it("urgentes en tête de leur section", () => {
+    const { sections } = organiser(liste, AUJ);
+    expect(sections.find((s) => s.code === "semaine")!.taches.map((t) => t.id)).toEqual(["b", "a"]);
+  });
+  it("classement par thématique, dans l'ordre, « sans thématique » à la fin", () => {
+    const { sections } = organiser(liste, AUJ, { classement: "thematique", thematiques: themes });
+    expect(sections.map((s) => s.code)).toEqual(["rh", "fin", "sans_thematique"]);
+    expect(sections[1].taches.map((t) => t.id)).toEqual(["b", "a"]);
+    expect(sections[2].taches.map((t) => t.id).sort()).toEqual(["d", "e"]);
+  });
+  it("filtre par thématique", () => {
+    expect(organiser(liste, AUJ, { thematique: "rh" }).sections.flatMap((s) => s.taches.map((t) => t.id))).toEqual(["c"]);
+    expect(organiser(liste, AUJ, { thematique: "aucune" }).sections.flatMap((s) => s.taches.map((t) => t.id))).toEqual(["d"]);
+  });
+  it("nom et couleur d'une nouvelle thématique", () => {
+    expect(validerNomThematique("  Ressources   humaines ")).toBe("Ressources humaines");
+    expect(() => validerNomThematique(" ")).toThrow();
+    expect(() => validerNomThematique("x".repeat(41))).toThrow();
+    expect(memeNom("Conseil  Municipal", "conseil municipal")).toBe(true);
+    expect(couleurSuivante(themes)).toBe("marine");
+    expect(couleurSuivante([])).toBe("marine");
   });
 });

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { accesListe, accesTaches, chargerTaches, erreur, introuvable, maListe, verifierPour, COLONNES_TACHE } from "@/lib/taches/server";
+import { accesListe, accesTaches, chargerTaches, erreur, introuvable, maListe, verifierPour, verifierThematique, COLONNES_TACHE } from "@/lib/taches/server";
 import { validerEcheance, validerObjet } from "@/lib/taches/taches";
 import { sendTicketNotification } from "@/lib/tickets/push";
 
 // ═══════════════════════════════════════════════════════════════
 // GET  /api/taches[?liste=ID] — une liste (par défaut la sienne)
-// POST /api/taches — { liste_id?, objet, echeance?, pour_id? }
+// POST /api/taches — { liste_id?, objet, echeance?, pour_id?, thematique_id?, urgent? }
 // ═══════════════════════════════════════════════════════════════
 
 export const dynamic = "force-dynamic";
@@ -29,12 +29,14 @@ export async function POST(req: NextRequest) {
   const liste = await accesListe(acces, listeId);
   if (!liste) return introuvable("Liste introuvable");
 
-  let saisie: { objet: string; echeance: string | null; pour_id: string | null };
+  let saisie: { objet: string; echeance: string | null; pour_id: string | null; thematique_id: string | null; urgent: boolean };
   try {
     saisie = {
       objet: validerObjet(body.objet),
       echeance: validerEcheance(body.echeance),
       pour_id: await verifierPour(service, liste, body.pour_id),
+      thematique_id: await verifierThematique(service, communeId, body.thematique_id),
+      urgent: body.urgent === true,
     };
   } catch (e) {
     return erreur(e);
@@ -50,7 +52,7 @@ export async function POST(req: NextRequest) {
 
   if (saisie.pour_id && saisie.pour_id !== userId) {
     await sendTicketNotification({
-      profileIds: [saisie.pour_id], title: "Nouvelle tâche pour vous", body: saisie.objet,
+      profileIds: [saisie.pour_id], title: saisie.urgent ? "Tâche urgente pour vous" : "Nouvelle tâche pour vous", body: saisie.objet,
       url: `/admin/taches?liste=${liste.id}`, tag: `tache-${data.id}`, category: "assignment",
     }).catch((e) => console.error("[taches] push:", e));
   }

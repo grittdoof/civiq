@@ -13,8 +13,19 @@ export interface Tache {
   fait_par: string | null;
   fait_auto: boolean;
   ticket_id: string | null;
+  thematique_id: string | null;
+  /** Mise en avant en rouge, en tête de sa section. */
+  urgent: boolean;
   created_by: string | null;
   created_at: string;
+}
+
+/** Thématique de la commune (RH, Finances…), commune à toutes les listes. */
+export interface Thematique {
+  id: string;
+  nom: string;
+  couleur: CouleurThematique;
+  ordre: number;
 }
 
 export interface CommentaireTache {
@@ -61,6 +72,7 @@ export interface DonneesTaches {
   /** Personnes avec qui le propriétaire peut partager (vide si ce n'est pas sa liste). */
   candidatsPartage: PersonneTache[];
   tickets: TicketLie[];
+  thematiques: Thematique[];
   moi: string;
   /** Le module Tickets est disponible pour moi : bouton « Faire un ticket ». */
   ticketsActif: boolean;
@@ -147,23 +159,85 @@ export function sectionDe(echeance: string | null, aujourdhui: string): SectionC
 }
 
 export type Filtre = "toutes" | "pour_moi";
+export type Classement = "echeance" | "thematique";
+
+export interface OptionsOrganiser {
+  filtre?: Filtre;
+  moi?: string;
+  /** Ne garder qu'une thématique (id), ou les tâches sans thématique ("aucune"). */
+  thematique?: string | null;
+  /** Sections par échéance (défaut) ou par thématique. */
+  classement?: Classement;
+  thematiques?: Thematique[];
+}
+
+export interface Section { code: string; libelle: string; taches: Tache[]; couleur?: CouleurThematique }
+
+/** Urgentes d'abord, puis par échéance, puis par ancienneté. */
+function comparer(a: Tache, b: Tache): number {
+  return Number(b.urgent) - Number(a.urgent)
+    || (a.echeance ?? "9999").localeCompare(b.echeance ?? "9999")
+    || a.created_at.localeCompare(b.created_at);
+}
+
+/** Tâches visibles selon les filtres (« pour moi », thématique). */
+export function filtrer(taches: Tache[], o: OptionsOrganiser = {}): Tache[] {
+  return taches.filter((t) =>
+    (o.filtre !== "pour_moi" || !o.moi || t.pour_id === o.moi)
+    && (!o.thematique || (o.thematique === "aucune" ? !t.thematique_id : t.thematique_id === o.thematique)));
+}
 
 /**
- * Tâches à faire regroupées par section (sections vides omises),
- * triées par échéance puis ancienneté ; tâches faites à part, les plus
- * récemment cochées d'abord.
+ * Tâches à faire regroupées en sections (vides omises) — par échéance
+ * ou par thématique —, urgentes en tête de chaque section ; tâches
+ * faites à part, les plus récemment cochées d'abord.
  */
 export function organiser(
-  taches: Tache[], aujourdhui: string, filtre: Filtre = "toutes", moi?: string,
-): { sections: Array<{ code: SectionCode; libelle: string; taches: Tache[] }>; faites: Tache[] } {
-  const visibles = filtre === "pour_moi" && moi ? taches.filter((t) => t.pour_id === moi) : taches;
-  const aFaire = visibles.filter((t) => !t.fait_at).sort((a, b) =>
-    (a.echeance ?? "9999").localeCompare(b.echeance ?? "9999") || a.created_at.localeCompare(b.created_at));
-  const sections = SECTIONS
-    .map((s) => ({ ...s, taches: aFaire.filter((t) => sectionDe(t.echeance, aujourdhui) === s.code) }))
-    .filter((s) => s.taches.length > 0);
+  taches: Tache[], aujourdhui: string, o: OptionsOrganiser = {},
+): { sections: Section[]; faites: Tache[] } {
+  const visibles = filtrer(taches, o);
+  const aFaire = visibles.filter((t) => !t.fait_at).sort(comparer);
+  let sections: Section[];
+  if (o.classement === "thematique") {
+    const themes = [...(o.thematiques ?? [])].sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom, "fr"));
+    const connus = new Set(themes.map((t) => t.id));
+    sections = [
+      ...themes.map((th) => ({
+        code: th.id, libelle: th.nom, couleur: th.couleur, taches: aFaire.filter((t) => t.thematique_id === th.id),
+      })),
+      { code: "sans_thematique", libelle: "Sans thématique",
+        taches: aFaire.filter((t) => !t.thematique_id || !connus.has(t.thematique_id)) },
+    ];
+  } else {
+    sections = SECTIONS.map((s) => ({ ...s, taches: aFaire.filter((t) => sectionDe(t.echeance, aujourdhui) === s.code) }));
+  }
   const faites = visibles.filter((t) => t.fait_at).sort((a, b) => (b.fait_at ?? "").localeCompare(a.fait_at ?? ""));
-  return { sections, faites };
+  return { sections: sections.filter((s) => s.taches.length > 0), faites };
+}
+
+// ─── Thématiques ───
+
+export const COULEURS_THEMATIQUE = ["marine", "bleu", "sarcelle", "vert", "ambre", "prune", "gris"] as const;
+export type CouleurThematique = (typeof COULEURS_THEMATIQUE)[number];
+export const THEMATIQUE_MAX = 40;
+
+export function validerNomThematique(v: unknown): string {
+  const nom = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  if (!nom) throw new Error("Donnez un nom à la thématique");
+  if (nom.length > THEMATIQUE_MAX) throw new Error(`Le nom dépasse ${THEMATIQUE_MAX} caractères`);
+  return nom;
+}
+
+/** Couleur d'une nouvelle thématique : la moins utilisée (hors gris), dans l'ordre de la palette. */
+export function couleurSuivante(existantes: Thematique[]): CouleurThematique {
+  const palette = COULEURS_THEMATIQUE.filter((c) => c !== "gris");
+  const usage = new Map(palette.map((c) => [c, existantes.filter((t) => t.couleur === c).length]));
+  return palette.reduce((min, c) => (usage.get(c)! < usage.get(min)! ? c : min), palette[0]);
+}
+
+/** Même nom à la casse et aux espaces près. */
+export function memeNom(a: string, b: string): boolean {
+  return a.replace(/\s+/g, " ").trim().toLocaleLowerCase("fr") === b.replace(/\s+/g, " ").trim().toLocaleLowerCase("fr");
 }
 
 // ─── Libellés ───

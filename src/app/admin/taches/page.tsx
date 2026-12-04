@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { requireCommune } from "@/lib/auth-helpers";
 import { isModuleActive } from "@/lib/module-guard";
 import { createServiceClient } from "@/lib/supabase-server";
-import { chargerTaches } from "@/lib/taches/server";
+import { chargerTableau } from "@/lib/taches/server";
 import ForbiddenScreen from "@/components/ForbiddenScreen";
-import ListeTaches from "./ListeTaches";
+import TableauTaches from "./TableauTaches";
 import "./taches.css";
 
 // ═══════════════════════════════════════════════════════════════
-// /admin/taches[?liste=ID] — sa liste de tâches, ou une liste
-// partagée avec soi.
+// /admin/taches[?liste=ID] — sa liste de tâches et celles partagées
+// avec soi : côte à côte sur grand écran, une à la fois sur mobile
+// (?liste= choisit celle affichée).
 // ═══════════════════════════════════════════════════════════════
 
 export const dynamic = "force-dynamic";
@@ -26,8 +26,6 @@ export default async function TachesPage({ searchParams }: { searchParams: Promi
   }
   const { liste } = await searchParams;
   const acces = { communeId: ctx.communeId, userId: ctx.userId, service: await createServiceClient() };
-  const donnees = await chargerTaches(acces, liste ?? null);
-  // Liste inconnue ou partage retiré : retour sur sa propre liste.
-  if (!donnees) redirect("/admin/taches");
-  return <ListeTaches key={donnees.liste.id} initial={donnees} />;
+  const colonnes = await chargerTableau(acces);
+  return <TableauTaches colonnes={colonnes} listeActive={liste ?? null} />;
 }
