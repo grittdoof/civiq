@@ -2,22 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Flame, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase-browser";
 import {
   RACCOURCIS, aujourdhuiParis, dateRaccourci, libelleEcheance, nomCourt, organiser, sectionDe,
-  type CommentaireTache, type DonneesTaches, type Filtre, type Tache,
+  type CommentaireTache, type DonneesTaches, type OptionsOrganiser, type Tache, type Thematique,
 } from "@/lib/taches/taches";
+import ChoixThematique from "./ChoixThematique";
 import FaireUnTicket from "./FaireUnTicket";
 import PartageListe from "./PartageListe";
 
 // ═══════════════════════════════════════════════════════════════
-// Une liste de tâches (la sienne, privée, ou une liste partagée avec
-// soi) : saisie en une ligne, case à cocher qui raye, détail dépliable
-// (objet, échéance, « pour », commentaires, passerelle vers un ticket).
-// Le propriétaire partage sa liste en entier ; mise à jour en direct
-// quand une autre personne la modifie.
+// Une colonne = une liste de tâches (la sienne, privée, ou une liste
+// partagée avec soi) : saisie en une ligne, case à cocher qui raye,
+// détail dépliable (objet, échéance, « pour », thématique, urgent,
+// commentaires, passerelle vers un ticket). Le propriétaire partage sa
+// liste en entier ; mise à jour en direct quand une autre personne la
+// modifie. Filtres et classement viennent du tableau (TableauTaches).
 // ═══════════════════════════════════════════════════════════════
 
 const DATE_HEURE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
@@ -29,11 +30,22 @@ async function appel<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
-  const router = useRouter();
+export interface SaisieTache {
+  objet: string; echeance: string | null; pour_id: string | null; thematique_id: string | null; urgent: boolean;
+}
+
+export default function ListeTaches({ initial, options, thematiques, ajouterThematique, active, retiree }: {
+  initial: DonneesTaches;
+  options: Pick<OptionsOrganiser, "filtre" | "thematique" | "classement">;
+  thematiques: Thematique[];
+  ajouterThematique: (nom: string) => Promise<Thematique>;
+  /** Colonne affichée sur mobile (sur grand écran, toutes les colonnes le sont). */
+  active: boolean;
+  /** La liste n'est plus partagée avec moi. */
+  retiree: () => void;
+}) {
   const [donnees, setDonnees] = useState(initial);
   const [partageOuvert, setPartageOuvert] = useState(false);
-  const [filtre, setFiltre] = useState<Filtre>("toutes");
   const [ouverte, setOuverte] = useState<string | null>(null);
   const [voirFaites, setVoirFaites] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -42,7 +54,8 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
   const [ticketPour, setTicketPour] = useState<Tache | null>(null);
   const aujourdhui = aujourdhuiParis();
 
-  const { liste, listes, taches, commentaires, personnes, membres, partages, tickets, moi, ticketsActif } = donnees;
+  const { liste, taches, commentaires, personnes, membres, partages, tickets, moi, ticketsActif } = donnees;
+  const { filtre = "toutes", thematique = null, classement = "echeance" } = options;
   const partagee = membres.length > 1;
   const nomDe = useCallback(
     (id: string | null) => (id ? nomCourt(personnes.find((p) => p.id === id)?.nom) : "?"), [personnes]);
@@ -51,9 +64,9 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
   const recharger = useCallback(async () => {
     const res = await fetch(`/api/taches?liste=${liste.id}`, { cache: "no-store" }).catch(() => null);
     if (!res) return; // hors ligne : on garde l'affichage
-    if (res.status === 404) { router.replace("/admin/taches"); router.refresh(); return; } // partage retiré
+    if (res.status === 404) { retiree(); return; } // partage retiré
     if (res.ok) setDonnees(await res.json());
-  }, [liste.id, router]);
+  }, [liste.id, retiree]);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rechargerBientot = useCallback(() => {
     if (minuteur.current) clearTimeout(minuteur.current);
@@ -123,7 +136,7 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
     }
   }
 
-  async function ajouter(saisie: { objet: string; echeance: string | null; pour_id: string | null }) {
+  async function ajouter(saisie: SaisieTache) {
     setErreur(null);
     const provisoire: Tache = {
       id: `tmp-${Date.now()}`, liste_id: liste.id, ...saisie, fait_at: null, fait_par: null, fait_auto: false,
@@ -160,16 +173,17 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
   // ─── Organisation ───
   const { sections, faites } = useMemo(() => {
     const pourTri = taches.map((t) => (surPlace.has(t.id) ? { ...t, fait_at: null } : t));
-    const res = organiser(pourTri, aujourdhui, filtre, moi);
+    const res = organiser(pourTri, aujourdhui, { filtre, moi, thematique, classement, thematiques });
     const parId = new Map(taches.map((t) => [t.id, t]));
     return {
       sections: res.sections.map((s) => ({ ...s, taches: s.taches.map((t) => parId.get(t.id)!) })),
       faites: res.faites,
     };
-  }, [taches, surPlace, aujourdhui, filtre, moi]);
+  }, [taches, surPlace, aujourdhui, filtre, moi, thematique, classement, thematiques]);
 
-  const pourMoi = taches.filter((t) => !t.fait_at && t.pour_id === moi).length;
-  const aFaire = sections.reduce((n, s) => n + s.taches.length, 0);
+  const aFaire = taches.filter((t) => !t.fait_at).length;
+  const urgentes = taches.filter((t) => !t.fait_at && t.urgent).length;
+  const filtree = filtre === "pour_moi" || !!thematique;
 
   const ligne = (t: Tache) => (
     <LigneTache
@@ -197,49 +211,37 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
       personnes={personnes.filter((p) => membres.includes(p.id))}
       moi={moi}
       nomDe={nomDe}
+      thematiques={thematiques}
+      afficherTheme={classement !== "thematique"}
+      ajouterThematique={ajouterThematique}
     />
   );
 
   return (
-    <main className="civiq-main td-page">
-      <header className="td-entete">
-        <div className="td-entete-titre">
-          <h1 className="civiq-page-title">Tâches</h1>
-          {listes.length > 1 ? (
-            <label className="td-choix-liste">
-              <span className="td-sr">Liste affichée</span>
-              <select value={liste.id} onChange={(e) => router.push(`/admin/taches?liste=${e.target.value}`)}>
-                {listes.map((l) => <option key={l.id} value={l.id}>{l.nom}</option>)}
-              </select>
-            </label>
-          ) : null}
-        </div>
-        {partagee && (
-          <div className="td-filtres" role="group" aria-label="Afficher">
-            <button type="button" aria-pressed={filtre === "toutes"} onClick={() => setFiltre("toutes")}>Toutes</button>
-            <button type="button" aria-pressed={filtre === "pour_moi"} onClick={() => setFiltre("pour_moi")}>
-              Pour moi{pourMoi > 0 ? <span className="td-compte">{pourMoi}</span> : null}
-            </button>
-          </div>
-        )}
-      </header>
-
-      <div className="td-bandeau-liste">
-        {liste.a_moi ? (
-          partages.length === 0 ? (
-            <span><Lock size={14} aria-hidden /> Liste privée : vous seul la voyez{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</span>
+    <section className={`td-colonne${active ? " td-colonne-active" : ""}`} aria-labelledby={`td-l-${liste.id}`}>
+      <header className="td-colonne-tete">
+        <h2 id={`td-l-${liste.id}`}>
+          {liste.nom}
+          {aFaire > 0 && <span className="td-colonne-compte"><span className="td-sr">, </span>{aFaire}<span className="td-sr"> à faire</span></span>}
+          {urgentes > 0 && <span className="td-colonne-urgentes"><span className="td-sr">, </span><Flame size={12} aria-hidden />{urgentes} urgente{urgentes > 1 ? "s" : ""}</span>}
+        </h2>
+        <div className="td-bandeau-liste">
+          {liste.a_moi ? (
+            partages.length === 0 ? (
+              <span><Lock size={14} aria-hidden /> Privée : vous seul la voyez</span>
+            ) : (
+              <span><Users size={14} aria-hidden /> Partagée avec {partages.map(nomDe).join(", ")}</span>
+            )
           ) : (
-            <span><Users size={14} aria-hidden /> Partagée avec {partages.map(nomDe).join(", ")}{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</span>
-          )
-        ) : (
-          <span><Users size={14} aria-hidden /> {liste.nom}, partagée avec vous{aFaire > 0 ? ` · ${aFaire} à faire` : ""}</span>
-        )}
-        {liste.a_moi && !partageOuvert && (
-          <button type="button" className="civiq-btn civiq-btn-outline civiq-btn-sm" onClick={() => setPartageOuvert(true)}>
-            <Users size={14} aria-hidden /> {partages.length === 0 ? "Partager" : "Modifier le partage"}
-          </button>
-        )}
-      </div>
+            <span><Users size={14} aria-hidden /> Partagée avec vous</span>
+          )}
+          {liste.a_moi && !partageOuvert && (
+            <button type="button" className="civiq-btn civiq-btn-outline civiq-btn-sm" onClick={() => setPartageOuvert(true)}>
+              <Users size={14} aria-hidden /> {partages.length === 0 ? "Partager" : "Modifier le partage"}
+            </button>
+          )}
+        </div>
+      </header>
 
       {partageOuvert && (
         <PartageListe
@@ -250,7 +252,15 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
         />
       )}
 
-      <Saisie personnes={personnes.filter((p) => membres.includes(p.id))} moi={moi} aujourdhui={aujourdhui} ajouter={ajouter} />
+      <Saisie
+        personnes={personnes.filter((p) => membres.includes(p.id))}
+        moi={moi}
+        aujourdhui={aujourdhui}
+        ajouter={ajouter}
+        thematiques={thematiques}
+        thematiqueParDefaut={thematique && thematique !== "aucune" ? thematique : null}
+        ajouterThematique={ajouterThematique}
+      />
 
       {erreur && (
         <p role="alert" className="td-erreur">
@@ -261,12 +271,16 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
 
       {sections.length === 0 ? (
         <p className="td-vide">
-          {filtre === "pour_moi" ? "Aucune tâche pour vous." : "Rien à faire pour l'instant. Ajoutez une tâche ci-dessus."}
+          {filtree ? "Aucune tâche avec ces filtres." : "Rien à faire pour l'instant. Ajoutez une tâche ci-dessus."}
         </p>
       ) : (
         sections.map((s) => (
-          <section key={s.code} className={`td-section td-section-${s.code}`} aria-labelledby={`td-s-${s.code}`}>
-            <h2 id={`td-s-${s.code}`}>{s.libelle} <span>{s.taches.length}</span></h2>
+          <section key={s.code} className={`td-section${s.code === "retard" ? " td-section-retard" : ""}`}
+            aria-labelledby={`td-s-${liste.id}-${s.code}`}>
+            <h3 id={`td-s-${liste.id}-${s.code}`}>
+              {s.couleur && <i className={`td-pastille td-theme-${s.couleur}`} aria-hidden />}
+              {s.libelle} <span>{s.taches.length}</span>
+            </h3>
             <ul className="td-liste">{s.taches.map(ligne)}</ul>
           </section>
         ))
@@ -281,8 +295,7 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
           {voirFaites && <ul className="td-liste">{faites.map(ligne)}</ul>}
         </section>
       )}
-
-    </main>
+    </section>
   );
 }
 
@@ -290,13 +303,20 @@ export default function ListeTaches({ initial }: { initial: DonneesTaches }) {
 // Saisie rapide : objet + Entrée ; date et « pour » facultatifs.
 // ═══════════════════════════════════════════════════════════════
 
-function Saisie({ personnes, moi, aujourdhui, ajouter }: {
+function Saisie({ personnes, moi, aujourdhui, ajouter, thematiques, thematiqueParDefaut, ajouterThematique }: {
   personnes: DonneesTaches["personnes"]; moi: string; aujourdhui: string;
-  ajouter: (s: { objet: string; echeance: string | null; pour_id: string | null }) => Promise<boolean>;
+  ajouter: (s: SaisieTache) => Promise<boolean>;
+  thematiques: Thematique[];
+  thematiqueParDefaut: string | null;
+  ajouterThematique: (nom: string) => Promise<Thematique>;
 }) {
   const [objet, setObjet] = useState("");
   const [echeance, setEcheance] = useState<string | null>(null);
   const [pour, setPour] = useState<string>("");
+  const [theme, setTheme] = useState<string | null>(thematiqueParDefaut);
+  const [urgent, setUrgent] = useState(false);
+  // Le filtre « thématique » du tableau devient la thématique proposée.
+  useEffect(() => setTheme(thematiqueParDefaut), [thematiqueParDefaut]);
   const champ = useRef<HTMLInputElement>(null);
 
   async function valider(e: React.FormEvent) {
@@ -304,8 +324,8 @@ function Saisie({ personnes, moi, aujourdhui, ajouter }: {
     const texte = objet.trim();
     if (!texte) return;
     setObjet("");
-    const ok = await ajouter({ objet: texte, echeance, pour_id: pour || null });
-    if (ok) { setEcheance(null); setPour(""); } else setObjet(texte);
+    const ok = await ajouter({ objet: texte, echeance, pour_id: pour || null, thematique_id: theme, urgent });
+    if (ok) { setEcheance(null); setPour(""); setUrgent(false); setTheme(thematiqueParDefaut); } else setObjet(texte);
     champ.current?.focus();
   }
 
@@ -328,6 +348,11 @@ function Saisie({ personnes, moi, aujourdhui, ajouter }: {
         <button type="submit" className="civiq-btn civiq-btn-default" disabled={!objet.trim()}>Ajouter</button>
       </div>
       <div className="td-saisie-options">
+        <button type="button" className="td-puce td-puce-urgent" aria-pressed={urgent} onClick={() => setUrgent((u) => !u)}>
+          <Flame size={14} aria-hidden /> Urgent
+        </button>
+        <ChoixThematique variante="puce" valeur={theme} thematiques={thematiques}
+          changer={setTheme} ajouterThematique={ajouterThematique} />
         {RACCOURCIS.map((r) => {
           const d = dateRaccourci(r.code, aujourdhui);
           return (
@@ -389,6 +414,10 @@ interface LigneProps {
   personnes: DonneesTaches["personnes"];
   moi: string;
   nomDe: (id: string | null) => string;
+  thematiques: Thematique[];
+  /** false quand les sections sont déjà les thématiques. */
+  afficherTheme: boolean;
+  ajouterThematique: (nom: string) => Promise<Thematique>;
 }
 
 function LigneTache(p: LigneProps) {
@@ -396,9 +425,10 @@ function LigneTache(p: LigneProps) {
   const fait = !!t.fait_at;
   const provisoire = t.id.startsWith("tmp-");
   const retard = !fait && t.echeance && sectionDe(t.echeance, aujourdhui) === "retard";
+  const theme = t.thematique_id ? p.thematiques.find((x) => x.id === t.thematique_id) : undefined;
 
   return (
-    <li className={`td-tache${fait ? " td-fait" : ""}${ouverte ? " td-ouverte" : ""}`}>
+    <li className={`td-tache${fait ? " td-fait" : ""}${ouverte ? " td-ouverte" : ""}${t.urgent && !fait ? " td-urgent" : ""}`}>
       <div className="td-tache-ligne">
         <label className="td-case">
           <input type="checkbox" checked={fait} disabled={provisoire}
@@ -409,6 +439,8 @@ function LigneTache(p: LigneProps) {
         <button type="button" className="td-tache-corps" onClick={p.basculer} aria-expanded={ouverte} disabled={provisoire}>
           <span className="td-objet">{t.objet}</span>
           <span className="td-reperes">
+            {t.urgent && !fait && <span className="td-badge-urgent"><Flame size={12} aria-hidden />Urgent</span>}
+            {theme && p.afficherTheme && <span className={`td-theme td-theme-${theme.couleur}`}>{theme.nom}</span>}
             {t.echeance && !fait && (
               <span className={`td-repere${retard ? " td-retard" : ""}`}>
                 <CalendarDays size={12} aria-hidden />{libelleEcheance(t.echeance, aujourdhui)}
@@ -490,6 +522,16 @@ function DetailTache(p: LigneProps) {
             {p.personnes.map((x) => <option key={x.id} value={x.id}>{x.id === p.moi ? `${x.nom} (moi)` : x.nom}</option>)}
           </select>
         </label>}
+        <label className="td-champ">
+          <span>Thématique</span>
+          <ChoixThematique variante="champ" valeur={t.thematique_id} thematiques={p.thematiques}
+            changer={(id) => p.modifier({ thematique_id: id })} ajouterThematique={p.ajouterThematique} />
+        </label>
+        <label className="td-bascule-urgent">
+          <input type="checkbox" checked={t.urgent} onChange={(e) => p.modifier({ urgent: e.target.checked })} />
+          <span aria-hidden />
+          <Flame size={15} aria-hidden /> Urgent
+        </label>
       </div>
 
       <div className="td-commentaires">
