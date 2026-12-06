@@ -195,7 +195,7 @@ export default function ListeTaches({
   const urgentes = taches.filter((t) => !t.fait_at && t.urgent).length;
   const filtree = filtre === "pour_moi" || !!thematique;
 
-  const ligne = (t: Tache) => (
+  const ligne = (t: Tache, afficherTheme = classement !== "thematique") => (
     <LigneTache
       key={t.id}
       tache={t}
@@ -222,7 +222,7 @@ export default function ListeTaches({
       moi={moi}
       nomDe={nomDe}
       thematiques={thematiques}
-      afficherTheme={classement !== "thematique"}
+      afficherTheme={afficherTheme}
       ajouterThematique={ajouterThematique}
     />
   );
@@ -308,19 +308,20 @@ export default function ListeTaches({
           const ouverteSection = !sectionsRepliees.has(s.code);
           const nbUrgentes = s.taches.filter((t) => t.urgent && !t.fait_at).length;
           return (
-            <section key={s.code} className={`td-section${s.code === "retard" ? " td-section-retard" : ""}`}>
+            <section key={s.code} className={`td-section${s.code === "retard" || s.code === "urgent" ? " td-section-retard" : ""}`}>
               <h3>
                 <button type="button" className="td-section-bouton" aria-expanded={ouverteSection}
                   aria-controls={`td-s-${liste.id}-${s.code}`} onClick={() => basculerSection(s.code)}>
                   <ChevronDown size={16} className={ouverteSection ? "td-tourne" : ""} aria-hidden />
                   {s.couleur && <i className={`td-pastille td-theme-${s.couleur}`} aria-hidden />}
                   {s.libelle} <span>{s.taches.length}</span>
-                  {!ouverteSection && nbUrgentes > 0 && (
+                  {s.code === "urgent" && <Flame size={14} aria-hidden />}
+                  {!ouverteSection && nbUrgentes > 0 && s.code !== "urgent" && (
                     <em className="td-section-urgentes"><Flame size={11} aria-hidden />{nbUrgentes}<span className="td-sr"> urgente{nbUrgentes > 1 ? "s" : ""}</span></em>
                   )}
                 </button>
               </h3>
-              {ouverteSection && <ul className="td-liste" id={`td-s-${liste.id}-${s.code}`}>{s.taches.map(ligne)}</ul>}
+              {ouverteSection && <ul className="td-liste" id={`td-s-${liste.id}-${s.code}`}>{s.taches.map((t) => ligne(t, s.code === "urgent" || classement !== "thematique"))}</ul>}
             </section>
           );
         })
@@ -332,7 +333,7 @@ export default function ListeTaches({
             <ChevronDown size={16} className={voirFaites ? "td-tourne" : ""} aria-hidden />
             Terminées <span>{faites.length}</span>
           </button>
-          {voirFaites && <ul className="td-liste">{faites.map(ligne)}</ul>}
+          {voirFaites && <ul className="td-liste">{faites.map((t) => ligne(t))}</ul>}
         </section>
       )}
       </div>

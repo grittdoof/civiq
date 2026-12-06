@@ -131,11 +131,12 @@ describe("thématiques et urgence", () => {
     const { sections } = organiser(liste, AUJ);
     expect(sections.find((s) => s.code === "semaine")!.taches.map((t) => t.id)).toEqual(["b", "a"]);
   });
-  it("classement par thématique, dans l'ordre, « sans thématique » à la fin", () => {
+  it("classement par thématique : urgentes en tête, thèmes dans l'ordre, « sans thématique » à la fin", () => {
     const { sections } = organiser(liste, AUJ, { classement: "thematique", thematiques: themes });
-    expect(sections.map((s) => s.code)).toEqual(["rh", "fin", "sans_thematique"]);
-    expect(sections[1].taches.map((t) => t.id)).toEqual(["b", "a"]);
-    expect(sections[2].taches.map((t) => t.id).sort()).toEqual(["d", "e"]);
+    expect(sections.map((s) => s.code)).toEqual(["urgent", "rh", "fin", "sans_thematique"]);
+    expect(sections[0].taches.map((t) => t.id)).toEqual(["b"]);
+    expect(sections[2].taches.map((t) => t.id)).toEqual(["a"]);
+    expect(sections[3].taches.map((t) => t.id).sort()).toEqual(["d", "e"]);
   });
   it("filtre par thématique", () => {
     expect(organiser(liste, AUJ, { thematique: "rh" }).sections.flatMap((s) => s.taches.map((t) => t.id))).toEqual(["c"]);

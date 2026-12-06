@@ -17,7 +17,10 @@ import ListeTaches from "./ListeTaches";
 // la personne n'a pas choisi.
 // ═══════════════════════════════════════════════════════════════
 
-const CLE = "civiq:taches:affichage";
+// v2 : l'ancienne clé enregistrait le classement « par échéance » même sans choix
+// de la personne ; on ne reprend d'elle que les filtres.
+const CLE = "civiq:taches:affichage:v2";
+const ANCIENNE_CLE = "civiq:taches:affichage";
 
 interface Affichage {
   classement: Classement; filtre: Filtre; thematique: string | null;
@@ -29,7 +32,10 @@ interface Affichage {
 
 function lireAffichage(): Partial<Affichage> {
   try {
-    return JSON.parse(window.localStorage.getItem(CLE) ?? "{}") as Partial<Affichage>;
+    const lu = window.localStorage.getItem(CLE);
+    if (lu) return JSON.parse(lu) as Partial<Affichage>;
+    const ancien = JSON.parse(window.localStorage.getItem(ANCIENNE_CLE) ?? "{}") as Partial<Affichage>;
+    return { filtre: ancien.filtre, thematique: ancien.thematique };
   } catch {
     return {};
   }
