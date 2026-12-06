@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronDown, Flame, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, Flame, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase-browser";
 import {
   RACCOURCIS, aujourdhuiParis, dateRaccourci, libelleEcheance, nomCourt, organiser, sectionDe,
@@ -34,7 +34,10 @@ export interface SaisieTache {
   objet: string; echeance: string | null; pour_id: string | null; thematique_id: string | null; urgent: boolean;
 }
 
-export default function ListeTaches({ initial, options, thematiques, ajouterThematique, active, retiree }: {
+export default function ListeTaches({
+  initial, options, thematiques, ajouterThematique, active, retiree,
+  sectionsRepliees, basculerSection, repliee, basculerRepli,
+}: {
   initial: DonneesTaches;
   options: Pick<OptionsOrganiser, "filtre" | "thematique" | "classement">;
   thematiques: Thematique[];
@@ -43,6 +46,13 @@ export default function ListeTaches({ initial, options, thematiques, ajouterThem
   active: boolean;
   /** La liste n'est plus partagée avec moi. */
   retiree: () => void;
+  /** Codes des sections repliées (classement en cours). */
+  sectionsRepliees: Set<string>;
+  basculerSection: (code: string) => void;
+  /** Colonne réduite à une barre (grand écran uniquement). */
+  repliee: boolean;
+  /** null : une seule liste, pas de repli de colonne. */
+  basculerRepli: (() => void) | null;
 }) {
   const [donnees, setDonnees] = useState(initial);
   const [partageOuvert, setPartageOuvert] = useState(false);
@@ -218,13 +228,33 @@ export default function ListeTaches({ initial, options, thematiques, ajouterThem
   );
 
   return (
-    <section className={`td-colonne${active ? " td-colonne-active" : ""}`} aria-labelledby={`td-l-${liste.id}`}>
+    <section className={`td-colonne${active ? " td-colonne-active" : ""}${repliee ? " td-colonne-repliee" : ""}`}
+      aria-labelledby={`td-l-${liste.id}`}>
+      {basculerRepli && (
+        <button type="button" className="td-colonne-barre" onClick={basculerRepli} aria-expanded={false}
+          title={`Ouvrir ${liste.nom}`}>
+          <ChevronsRight size={18} aria-hidden />
+          <span className="td-colonne-barre-nom">{liste.nom}</span>
+          <span className="td-colonne-compte">{aFaire}<span className="td-sr"> à faire</span></span>
+          {urgentes > 0 && <span className="td-colonne-urgentes"><Flame size={12} aria-hidden />{urgentes}<span className="td-sr"> urgente{urgentes > 1 ? "s" : ""}</span></span>}
+          <span className="td-sr">, ouvrir la liste</span>
+        </button>
+      )}
+      <div className="td-colonne-contenu">
       <header className="td-colonne-tete">
-        <h2 id={`td-l-${liste.id}`}>
-          {liste.nom}
-          {aFaire > 0 && <span className="td-colonne-compte"><span className="td-sr">, </span>{aFaire}<span className="td-sr"> à faire</span></span>}
-          {urgentes > 0 && <span className="td-colonne-urgentes"><span className="td-sr">, </span><Flame size={12} aria-hidden />{urgentes} urgente{urgentes > 1 ? "s" : ""}</span>}
-        </h2>
+        <div className="td-colonne-titre">
+          <h2 id={`td-l-${liste.id}`}>
+            {liste.nom}
+            {aFaire > 0 && <span className="td-colonne-compte"><span className="td-sr">, </span>{aFaire}<span className="td-sr"> à faire</span></span>}
+            {urgentes > 0 && <span className="td-colonne-urgentes"><span className="td-sr">, </span><Flame size={12} aria-hidden />{urgentes} urgente{urgentes > 1 ? "s" : ""}</span>}
+          </h2>
+          {basculerRepli && (
+            <button type="button" className="td-replier" onClick={basculerRepli} aria-expanded={true}
+              aria-label={`Replier ${liste.nom}`} title="Replier la liste">
+              <ChevronsLeft size={18} aria-hidden />
+            </button>
+          )}
+        </div>
         <div className="td-bandeau-liste">
           {liste.a_moi ? (
             partages.length === 0 ? (
@@ -274,16 +304,26 @@ export default function ListeTaches({ initial, options, thematiques, ajouterThem
           {filtree ? "Aucune tâche avec ces filtres." : "Rien à faire pour l'instant. Ajoutez une tâche ci-dessus."}
         </p>
       ) : (
-        sections.map((s) => (
-          <section key={s.code} className={`td-section${s.code === "retard" ? " td-section-retard" : ""}`}
-            aria-labelledby={`td-s-${liste.id}-${s.code}`}>
-            <h3 id={`td-s-${liste.id}-${s.code}`}>
-              {s.couleur && <i className={`td-pastille td-theme-${s.couleur}`} aria-hidden />}
-              {s.libelle} <span>{s.taches.length}</span>
-            </h3>
-            <ul className="td-liste">{s.taches.map(ligne)}</ul>
-          </section>
-        ))
+        sections.map((s) => {
+          const ouverteSection = !sectionsRepliees.has(s.code);
+          const nbUrgentes = s.taches.filter((t) => t.urgent && !t.fait_at).length;
+          return (
+            <section key={s.code} className={`td-section${s.code === "retard" ? " td-section-retard" : ""}`}>
+              <h3>
+                <button type="button" className="td-section-bouton" aria-expanded={ouverteSection}
+                  aria-controls={`td-s-${liste.id}-${s.code}`} onClick={() => basculerSection(s.code)}>
+                  <ChevronDown size={16} className={ouverteSection ? "td-tourne" : ""} aria-hidden />
+                  {s.couleur && <i className={`td-pastille td-theme-${s.couleur}`} aria-hidden />}
+                  {s.libelle} <span>{s.taches.length}</span>
+                  {!ouverteSection && nbUrgentes > 0 && (
+                    <em className="td-section-urgentes"><Flame size={11} aria-hidden />{nbUrgentes}<span className="td-sr"> urgente{nbUrgentes > 1 ? "s" : ""}</span></em>
+                  )}
+                </button>
+              </h3>
+              {ouverteSection && <ul className="td-liste" id={`td-s-${liste.id}-${s.code}`}>{s.taches.map(ligne)}</ul>}
+            </section>
+          );
+        })
       )}
 
       {faites.length > 0 && (
@@ -295,6 +335,7 @@ export default function ListeTaches({ initial, options, thematiques, ajouterThem
           {voirFaites && <ul className="td-liste">{faites.map(ligne)}</ul>}
         </section>
       )}
+      </div>
     </section>
   );
 }

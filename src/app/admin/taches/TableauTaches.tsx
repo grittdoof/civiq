@@ -11,12 +11,21 @@ import ListeTaches from "./ListeTaches";
 // celles partagées avec soi). Sur grand écran, une colonne par liste,
 // côte à côte ; sur mobile, une liste à la fois (onglets).
 // Filtres communs à toutes les colonnes : « pour moi », thématique ;
-// classement par échéance ou par thématique (mémorisé sur l'appareil).
+// classement par thématique (défaut) ou par échéance. Sections et
+// colonnes se replient d'un clic ; tout est mémorisé sur l'appareil.
+// Une liste sans tâche à faire démarre repliée (grand écran) tant que
+// la personne n'a pas choisi.
 // ═══════════════════════════════════════════════════════════════
 
 const CLE = "civiq:taches:affichage";
 
-interface Affichage { classement: Classement; filtre: Filtre; thematique: string | null }
+interface Affichage {
+  classement: Classement; filtre: Filtre; thematique: string | null;
+  /** Sections repliées, clé « classement:code » (communes à toutes les listes). */
+  sections: string[];
+  /** Choix explicite par liste : true = repliée, false = ouverte. */
+  listes: Record<string, boolean>;
+}
 
 function lireAffichage(): Partial<Affichage> {
   try {
@@ -29,7 +38,7 @@ function lireAffichage(): Partial<Affichage> {
 export default function TableauTaches({ colonnes, listeActive }: { colonnes: DonneesTaches[]; listeActive: string | null }) {
   const router = useRouter();
   const [thematiques, setThematiques] = useState<Thematique[]>(colonnes[0]?.thematiques ?? []);
-  const [affichage, setAffichage] = useState<Affichage>({ classement: "echeance", filtre: "toutes", thematique: null });
+  const [affichage, setAffichage] = useState<Affichage>({ classement: "thematique", filtre: "toutes", thematique: null, sections: [], listes: {} });
   const [active, setActive] = useState(
     listeActive && colonnes.some((c) => c.liste.id === listeActive) ? listeActive : colonnes[0]?.liste.id);
 
@@ -37,13 +46,15 @@ export default function TableauTaches({ colonnes, listeActive }: { colonnes: Don
   useEffect(() => {
     const lu = lireAffichage();
     setAffichage((a) => ({
-      classement: lu.classement === "thematique" ? "thematique" : a.classement,
+      classement: lu.classement === "echeance" ? "echeance" : a.classement,
       filtre: lu.filtre === "pour_moi" ? "pour_moi" : a.filtre,
       thematique: typeof lu.thematique === "string" ? lu.thematique : null,
+      sections: Array.isArray(lu.sections) ? lu.sections.filter((x) => typeof x === "string") : [],
+      listes: lu.listes && typeof lu.listes === "object" ? lu.listes : {},
     }));
   }, []);
-  const regler = (champs: Partial<Affichage>) => setAffichage((a) => {
-    const n = { ...a, ...champs };
+  const regler = (champs: Partial<Affichage> | ((a: Affichage) => Partial<Affichage>)) => setAffichage((a) => {
+    const n = { ...a, ...(typeof champs === "function" ? champs(a) : champs) };
     try { window.localStorage.setItem(CLE, JSON.stringify(n)); } catch { /* stockage indisponible */ }
     return n;
   });
@@ -82,6 +93,20 @@ export default function TableauTaches({ colonnes, listeActive }: { colonnes: Don
 
   const retiree = useCallback(() => router.refresh(), [router]);
 
+  // ─── Replier / déplier ───
+  const basculerSection = (code: string) => regler((a) => {
+    const cle = `${a.classement}:${code}`;
+    return { sections: a.sections.includes(cle) ? a.sections.filter((x) => x !== cle) : [...a.sections, cle] };
+  });
+  const sectionsRepliees = new Set(
+    affichage.sections.filter((x) => x.startsWith(`${affichage.classement}:`)).map((x) => x.slice(affichage.classement.length + 1)));
+  const plusieurs = colonnes.length > 1;
+  const repliee = (a: Affichage, c: DonneesTaches) => plusieurs
+    && (a.listes[c.liste.id] ?? !c.taches.some((t) => !t.fait_at));
+  const estRepliee = (c: DonneesTaches) => repliee(affichage, c);
+  const basculerListe = (c: DonneesTaches) => regler((a) => ({ listes: { ...a.listes, [c.liste.id]: !repliee(a, c) } }));
+  const gabarit = colonnes.map((c) => (estRepliee(c) ? "64px" : "minmax(360px, 1fr)")).join(" ");
+
   const partagee = colonnes.some((c) => c.membres.length > 1);
   const choisirListe = (id: string) => {
     setActive(id);
@@ -94,11 +119,11 @@ export default function TableauTaches({ colonnes, listeActive }: { colonnes: Don
         <h1 className="civiq-page-title">Tâches</h1>
         <div className="td-reglages">
           <div className="td-filtres" role="group" aria-label="Classer par">
-            <button type="button" aria-pressed={affichage.classement === "echeance"} onClick={() => regler({ classement: "echeance" })}>
-              Par échéance
-            </button>
             <button type="button" aria-pressed={affichage.classement === "thematique"} onClick={() => regler({ classement: "thematique" })}>
               Par thématique
+            </button>
+            <button type="button" aria-pressed={affichage.classement === "echeance"} onClick={() => regler({ classement: "echeance" })}>
+              Par échéance
             </button>
           </div>
           {partagee && (
@@ -137,7 +162,7 @@ export default function TableauTaches({ colonnes, listeActive }: { colonnes: Don
         </div>
       )}
 
-      <div className="td-colonnes" style={{ "--td-n": colonnes.length } as React.CSSProperties}>
+      <div className="td-colonnes" style={{ "--td-gabarit": gabarit } as React.CSSProperties}>
         {colonnes.map((c) => (
           <ListeTaches
             key={c.liste.id}
@@ -147,6 +172,10 @@ export default function TableauTaches({ colonnes, listeActive }: { colonnes: Don
             ajouterThematique={ajouterThematique}
             active={c.liste.id === active}
             retiree={retiree}
+            sectionsRepliees={sectionsRepliees}
+            basculerSection={basculerSection}
+            repliee={estRepliee(c)}
+            basculerRepli={plusieurs ? () => basculerListe(c) : null}
           />
         ))}
       </div>
