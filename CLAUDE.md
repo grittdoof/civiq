@@ -1378,3 +1378,10 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 ### Points d'attention
 - Pas d'écran pour renommer ou retirer une thématique (colonne `deleted_at` prête) : à ajouter si des doublons apparaissent.
 - Les couleurs des thématiques sont des clés (`marine`, `bleu`, `sarcelle`, `vert`, `ambre`, `prune`, `gris`) traduites en tokens dans `taches.css` (`.td-theme-*`) ; le rouge est réservé à « urgent ».
+
+### Itération (2026-12-06) — sections et listes repliables
+> « Classer par thématique que l'on peut dérouler en cliquant ou laisser ouvert. Laisser le choix de dérouler les listes de droite vers la gauche : ma liste est vide, elle n'a pas besoin de prendre tout l'écran. »
+- **Par thématique** devient le classement par défaut.
+- Chaque section (thématique ou échéance) se replie d'un clic sur son titre ; repliée, elle garde son compte et signale ses urgentes.
+- Grand écran : chaque colonne se replie en **barre verticale** (nom, nombre à faire, urgentes) via le bouton « « » de son en-tête ; un clic sur la barre la rouvre. Une liste **sans tâche à faire démarre repliée** tant que la personne n'a pas choisi. Mobile : inchangé (onglets).
+- Choix mémorisés sur l'appareil (`civiq:taches:affichage` : `sections` « classement:code », `listes` id → replié). Aucune migration.
