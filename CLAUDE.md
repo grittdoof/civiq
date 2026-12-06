@@ -1385,3 +1385,8 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 - Chaque section (thématique ou échéance) se replie d'un clic sur son titre ; repliée, elle garde son compte et signale ses urgentes.
 - Grand écran : chaque colonne se replie en **barre verticale** (nom, nombre à faire, urgentes) via le bouton « « » de son en-tête ; un clic sur la barre la rouvre. Une liste **sans tâche à faire démarre repliée** tant que la personne n'a pas choisi. Mobile : inchangé (onglets).
 - Choix mémorisés sur l'appareil (`civiq:taches:affichage` : `sections` « classement:code », `listes` id → replié). Aucune migration.
+
+### Itération (2026-12-06) — urgentes en tête, thématique par défaut pour tous
+- Classement par thématique : les tâches **urgentes** forment une section « Urgent » tout en haut (avec l'étiquette de leur thématique), puis les thématiques.
+- Préférences d'affichage passées sous la clé `civiq:taches:affichage:v2` : l'ancienne clé enregistrait « par échéance » même sans choix explicite ; seuls les filtres en sont repris, si bien que tout le monde arrive « par thématique ». Le choix « Par échéance » reste disponible et mémorisé.
+- Production : thématique « Élections & état civil » (ambre) créée à Châteauneuf ; cartes d'électeurs et registres 2027 de Laetitia y sont rangés.

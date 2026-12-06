@@ -201,12 +201,15 @@ export function organiser(
   if (o.classement === "thematique") {
     const themes = [...(o.thematiques ?? [])].sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom, "fr"));
     const connus = new Set(themes.map((t) => t.id));
+    // Les urgentes passent tout en haut, dans une section à part.
+    const autres = aFaire.filter((t) => !t.urgent);
     sections = [
+      { code: "urgent", libelle: "Urgent", taches: aFaire.filter((t) => t.urgent) },
       ...themes.map((th) => ({
-        code: th.id, libelle: th.nom, couleur: th.couleur, taches: aFaire.filter((t) => t.thematique_id === th.id),
+        code: th.id, libelle: th.nom, couleur: th.couleur, taches: autres.filter((t) => t.thematique_id === th.id),
       })),
       { code: "sans_thematique", libelle: "Sans thématique",
-        taches: aFaire.filter((t) => !t.thematique_id || !connus.has(t.thematique_id)) },
+        taches: autres.filter((t) => !t.thematique_id || !connus.has(t.thematique_id)) },
     ];
   } else {
     sections = SECTIONS.map((s) => ({ ...s, taches: aFaire.filter((t) => sectionDe(t.echeance, aujourdhui) === s.code) }));
