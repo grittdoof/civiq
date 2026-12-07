@@ -1390,3 +1390,8 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 - Classement par thématique : les tâches **urgentes** forment une section « Urgent » tout en haut (avec l'étiquette de leur thématique), puis les thématiques.
 - Préférences d'affichage passées sous la clé `civiq:taches:affichage:v2` : l'ancienne clé enregistrait « par échéance » même sans choix explicite ; seuls les filtres en sont repris, si bien que tout le monde arrive « par thématique ». Le choix « Par échéance » reste disponible et mémorisé.
 - Production : thématique « Élections & état civil » (ambre) créée à Châteauneuf ; cartes d'électeurs et registres 2027 de Laetitia y sont rangés.
+
+### Itération (2026-12-07) — tâches ajoutées par le maire
+> « Les tâches que j'ajoute dans la liste de Laetitia doivent être différenciées par une couleur avec une référence "maire". »
+- `auteurExterne()` (`lib/taches/taches.ts`) : une tâche créée par quelqu'un d'autre que le propriétaire de la liste reçoit un repère. Auteur de fonction `maire` (`profiles.job_title`) : pastille pleine « Maire » (icône mairie) + filet et fond légers en `--type-event` ; autre personne : « De Claire B. ». L'urgence garde la priorité visuelle (filet rouge).
+- Aucune migration ; vérifié dans le navigateur (page de test temporaire, données fictives).

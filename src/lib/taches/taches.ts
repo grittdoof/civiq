@@ -267,6 +267,22 @@ export function nomCourt(nom: string | null | undefined): string {
   return `${morceaux[0]} ${morceaux[morceaux.length - 1][0].toUpperCase()}.`;
 }
 
+/**
+ * Repère d'auteur : une tâche ajoutée à la liste par quelqu'un d'autre que son
+ * propriétaire. Le maire est signalé par sa fonction (« Maire »), les autres par
+ * leur nom court. null pour les tâches du propriétaire (ou auteur inconnu).
+ */
+export function auteurExterne(
+  t: Pick<Tache, "created_by">, proprietaireId: string | null, personnes: PersonneTache[],
+): { maire: boolean; libelle: string } | null {
+  if (!t.created_by || t.created_by === proprietaireId) return null;
+  const auteur = personnes.find((p) => p.id === t.created_by);
+  if (!auteur) return null;
+  return auteur.fonction === "maire"
+    ? { maire: true, libelle: "Maire" }
+    : { maire: false, libelle: nomCourt(auteur.nom) };
+}
+
 // ─── Passerelle vers les tickets ───
 
 const DATE_HEURE = new Intl.DateTimeFormat("fr-FR", {

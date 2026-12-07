@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  nomListe, trierListes, validerPartage, couleurSuivante, memeNom, validerNomThematique, type Thematique,
+  auteurExterne, nomListe, trierListes, validerPartage, couleurSuivante, memeNom, validerNomThematique, type Thematique,
   dateRaccourci, descriptionTicket, libelleEcheance, nomCourt, organiser, sectionDe,
   validerCommentaire, validerEcheance, validerObjet, type Tache,
 } from "@/lib/taches/taches";
@@ -149,5 +149,22 @@ describe("thématiques et urgence", () => {
     expect(memeNom("Conseil  Municipal", "conseil municipal")).toBe(true);
     expect(couleurSuivante(themes)).toBe("marine");
     expect(couleurSuivante([])).toBe("marine");
+  });
+});
+
+describe("auteur de la tâche", () => {
+  const personnes = [
+    { id: "sg", nom: "Laetitia Chazette", fonction: "dgs" },
+    { id: "maire", nom: "Aurélien Arnaud", fonction: "maire" },
+    { id: "adj", nom: "Claire Bougie", fonction: "adjoint" },
+  ];
+  it("rien pour les tâches du propriétaire ou d'un auteur inconnu", () => {
+    expect(auteurExterne({ created_by: "sg" }, "sg", personnes)).toBeNull();
+    expect(auteurExterne({ created_by: null }, "sg", personnes)).toBeNull();
+    expect(auteurExterne({ created_by: "x" }, "sg", personnes)).toBeNull();
+  });
+  it("« Maire » pour le maire, nom court pour les autres", () => {
+    expect(auteurExterne({ created_by: "maire" }, "sg", personnes)).toEqual({ maire: true, libelle: "Maire" });
+    expect(auteurExterne({ created_by: "adj" }, "sg", personnes)).toEqual({ maire: false, libelle: "Claire B." });
   });
 });
