@@ -58,7 +58,9 @@ export default function HomePage() {
             <a href="#modules">Modules</a>
             <a href="#cas-usage">Cas d&apos;usage</a>
             <a href="#pourquoi">Pourquoi GoCiviq</a>
-            <Link href="/auth/login" className="lp-btn lp-btn-ghost">Connexion</Link>
+            {/* <a> et non <Link> : connecté, /auth/login redirige deux fois (middleware → /admin/accueil → page d'arrivée) ;
+                en navigation client, Next.js perd l'adresse et plante au clic suivant. */}
+            <a href="/auth/login" className="lp-btn lp-btn-ghost">Connexion</a>
             <a href="#demo" className="lp-btn lp-btn-primary">
               Réserver une démo <ArrowRight size={14} />
             </a>
@@ -93,9 +95,9 @@ export default function HomePage() {
               <a href="#pourquoi" onClick={close}>Pourquoi GoCiviq</a>
               <a href="#demo" onClick={close}>Réserver une démo</a>
               <div className="lp-drawer-footer">
-                <Link href="/auth/login" className="lp-btn lp-btn-outline lp-btn-lg" style={{ width: "100%", justifyContent: "center" }} onClick={close}>
+                <a href="/auth/login" className="lp-btn lp-btn-outline lp-btn-lg" style={{ width: "100%", justifyContent: "center" }} onClick={close}>
                   Connexion
-                </Link>
+                </a>
                 <a href="#demo" className="lp-btn lp-btn-primary lp-btn-lg" style={{ width: "100%", justifyContent: "center" }} onClick={close}>
                   Réserver une démo <ArrowRight size={16} />
                 </a>
@@ -562,8 +564,8 @@ export default function HomePage() {
             </div>
             <div className="lp-footer-col">
               <h4>Compte</h4>
-              <Link href="/auth/login">Connexion</Link>
-              <Link href="/auth/register">Créer un compte</Link>
+              <a href="/auth/login">Connexion</a>
+              <a href="/auth/register">Créer un compte</a>
             </div>
             <div className="lp-footer-col">
               <h4>Légal</h4>

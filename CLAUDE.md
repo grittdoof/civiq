@@ -1395,3 +1395,15 @@ Les policies Storage du bucket privé `tickets-photos` (migration 010) autorisai
 > « Les tâches que j'ajoute dans la liste de Laetitia doivent être différenciées par une couleur avec une référence "maire". »
 - `auteurExterne()` (`lib/taches/taches.ts`) : une tâche créée par quelqu'un d'autre que le propriétaire de la liste reçoit un repère. Auteur de fonction `maire` (`profiles.job_title`) : pastille pleine « Maire » (icône mairie) + filet et fond légers en `--type-event` ; autre personne : « De Claire B. ». L'urgence garde la priorité visuelle (filet rouge).
 - Aucune migration ; vérifié dans le navigateur (page de test temporaire, données fictives).
+
+## Session 38 — Plantage « Rendered more hooks » après « Connexion » (2026-12-07)
+
+### Cause (Sentry JAVASCRIPT-NEXTJS-S, replay)
+Depuis l'accueil public, un compte **déjà connecté** clique « Connexion » (`<Link>`, navigation client). Deux redirections s'enchaînent dans la même navigation : middleware (`/auth/login` → `/admin/accueil`) puis `redirect()` de la page d'arrivée (→ `/admin/dashboard`). Next.js 15.5 affiche le tableau de bord mais garde l'adresse `/admin/accueil` ; le clic suivant dans le menu plante le routeur (« Rendered more hooks than during the previous render »). Chemin ouvert depuis l'activation réelle du middleware (Session 35).
+
+### Correctif
+- Accueil public : liens vers `/auth/login` et `/auth/register` en `<a>` (chargement complet : le navigateur suit les redirections HTTP).
+- Page de connexion : après mot de passe ou code, `window.location.assign(...)` au lieu de `router.push` (la destination `/admin/accueil` est une page de redirection).
+
+### Point d'attention
+- **Ne jamais pointer un `<Link>` / `router.push` vers une page qui redirige** (`/admin`, `/admin/accueil`, pages d'authentification pour un connecté) : utiliser `<a>` ou `window.location`, ou viser directement la destination finale.
