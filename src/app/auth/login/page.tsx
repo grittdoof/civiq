@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect, useTransition, Suspense } from "react";
+import { useState, useRef, useEffect, Suspense } from "react";
 import { createClient } from "@/lib/supabase-browser";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Spinner } from "@/components/ui/Skeleton";
 
@@ -19,7 +19,6 @@ export default function LoginPage() {
 }
 
 function LoginPageInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const next = searchParams.get("next");
 
@@ -33,7 +32,6 @@ function LoginPageInner() {
   // temps on garde le bouton en état "chargement" + un overlay
   // full-screen pour rassurer l'utilisateur.
   const [navigating, setNavigating] = useState(false);
-  const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
@@ -73,9 +71,9 @@ function LoginPageInner() {
         // Bascule en état "navigating" et laisse le bouton bloqué
         // jusqu'à ce que la page suivante remplace cette vue.
         setNavigating(true);
-        startTransition(() => {
-          router.push(next && next.startsWith("/") ? next : "/admin/accueil");
-        });
+        // Chargement complet : /admin/accueil redirige vers la page d'arrivée, et une
+        // redirection pendant une navigation client peut désynchroniser le routeur.
+        window.location.assign(next && next.startsWith("/") ? next : "/admin/accueil");
         return; // ne pas remettre loading=false
       } else {
         await sendOtp();
@@ -118,9 +116,7 @@ function LoginPageInner() {
       if (!r.ok) throw new Error("Erreur de session");
       const { redirectTo } = await r.json();
       setNavigating(true);
-      startTransition(() => {
-        router.push(redirectTo);
-      });
+      window.location.assign(redirectTo); // chargement complet (voir plus haut)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Code invalide ou expiré");
       setLoading(false);
