@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronDown, ChevronsLeft, ChevronsRight, Flame, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Landmark, ChevronsLeft, ChevronsRight, Flame, Loader2, Lock, MessageSquare, Plus, Ticket, Trash2, User, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase-browser";
 import {
-  RACCOURCIS, aujourdhuiParis, dateRaccourci, libelleEcheance, nomCourt, organiser, sectionDe,
+  RACCOURCIS, auteurExterne, aujourdhuiParis, dateRaccourci, libelleEcheance, nomCourt, organiser, sectionDe,
   type CommentaireTache, type DonneesTaches, type OptionsOrganiser, type Tache, type Thematique,
 } from "@/lib/taches/taches";
 import ChoixThematique from "./ChoixThematique";
@@ -199,6 +199,7 @@ export default function ListeTaches({
     <LigneTache
       key={t.id}
       tache={t}
+      auteur={auteurExterne(t, liste.proprietaire_id, personnes)}
       aujourdhui={aujourdhui}
       ouverte={ouverte === t.id}
       basculer={() => setOuverte((o) => (o === t.id ? null : t.id))}
@@ -456,6 +457,8 @@ interface LigneProps {
   personnes: DonneesTaches["personnes"];
   moi: string;
   nomDe: (id: string | null) => string;
+  /** Ajoutée par quelqu'un d'autre que le propriétaire de la liste (le maire : « Maire »). */
+  auteur: { maire: boolean; libelle: string } | null;
   thematiques: Thematique[];
   /** false quand les sections sont déjà les thématiques. */
   afficherTheme: boolean;
@@ -470,7 +473,7 @@ function LigneTache(p: LigneProps) {
   const theme = t.thematique_id ? p.thematiques.find((x) => x.id === t.thematique_id) : undefined;
 
   return (
-    <li className={`td-tache${fait ? " td-fait" : ""}${ouverte ? " td-ouverte" : ""}${t.urgent && !fait ? " td-urgent" : ""}`}>
+    <li className={`td-tache${fait ? " td-fait" : ""}${ouverte ? " td-ouverte" : ""}${p.auteur?.maire && !fait ? " td-du-maire" : ""}${t.urgent && !fait ? " td-urgent" : ""}`}>
       <div className="td-tache-ligne">
         <label className="td-case">
           <input type="checkbox" checked={fait} disabled={provisoire}
@@ -481,6 +484,12 @@ function LigneTache(p: LigneProps) {
         <button type="button" className="td-tache-corps" onClick={p.basculer} aria-expanded={ouverte} disabled={provisoire}>
           <span className="td-objet">{t.objet}</span>
           <span className="td-reperes">
+            {p.auteur?.maire && (
+              <span className="td-badge-maire" title="Ajoutée par le maire"><Landmark size={12} aria-hidden />Maire</span>
+            )}
+            {p.auteur && !p.auteur.maire && (
+              <span className="td-repere td-de" title="Ajoutée à votre liste par cette personne">De {p.auteur.libelle}</span>
+            )}
             {t.urgent && !fait && <span className="td-badge-urgent"><Flame size={12} aria-hidden />Urgent</span>}
             {theme && p.afficherTheme && <span className={`td-theme td-theme-${theme.couleur}`}>{theme.nom}</span>}
             {t.echeance && !fait && (

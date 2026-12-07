@@ -211,6 +211,11 @@
 .td-theme-nouvelle button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ═══ Urgent ═══ */
+/* Tâche ajoutée par le maire dans la liste d'un autre (l'urgence garde la priorité visuelle) */
+.td-du-maire { background: color-mix(in oklch, var(--type-event) 5%, white); box-shadow: inset 4px 0 0 var(--type-event); }
+.td-badge-maire { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: #fff; background: var(--type-event); border-radius: 999px; padding: 1px 8px; }
+.td-fait .td-badge-maire { background: color-mix(in oklch, var(--type-event) 45%, white); }
+.td-de { font-weight: 600; color: var(--marine); }
 .td-urgent { background: color-mix(in oklch, var(--destructive) 6%, white); box-shadow: inset 4px 0 0 var(--destructive); }
 .td-urgent .td-objet { font-weight: 600; }
 .td-urgent .td-case span { border-color: var(--destructive); }
