@@ -385,6 +385,13 @@ export interface Commission {
   description: string | null;
   responsable_user_id: string | null;
   active: boolean;
+  /**
+   * Nature de l'instance (migration 066) :
+   *  • 'commission' (défaut) : commission thématique qui pilote des projets ;
+   *  • 'conseil' : instance de gouvernance récurrente (Conseil Bureau,
+   *    Conseil Majoritaire, Conseil Municipal).
+   */
+  type?: CommissionType;
   /** Couleur HEX #RRGGBB pour identifier visuellement la commission */
   color: string;
   /** Identifiant Lucide (cf. CommissionIcon) */
@@ -393,6 +400,20 @@ export interface Commission {
   parent_id: string | null;
   created_at: string;
 }
+
+/** Nature d'une instance (commission thématique vs conseil de gouvernance). */
+export type CommissionType = "commission" | "conseil";
+
+export const COMMISSION_TYPE_LABELS: Record<CommissionType, string> = {
+  commission: "Commission",
+  conseil: "Conseil",
+};
+
+/** Icône suggérée par défaut selon la nature. */
+export const COMMISSION_TYPE_DEFAULT_ICON: Record<CommissionType, string> = {
+  commission: "Gavel",
+  conseil: "Landmark",
+};
 
 /** Palette de couleurs proposée par défaut pour les commissions */
 export const COMMISSION_COLOR_PALETTE = [

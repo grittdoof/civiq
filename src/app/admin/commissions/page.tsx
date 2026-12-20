@@ -70,6 +70,29 @@ export default async function CommissionsListPage() {
     id: c.id, nom: c.nom, color: c.color, icon: c.icon,
   }));
 
+  // Regroupement par nature (migration 066) : commissions thématiques
+  // d'un côté, conseils de gouvernance (Bureau, Majoritaire…) de l'autre.
+  const conseils = rootCommissions.filter((c) => c.type === "conseil");
+  const commissionsThematiques = rootCommissions.filter((c) => c.type !== "conseil");
+
+  const renderBlocks = (roots: typeof commissions) =>
+    roots.map((c) => {
+      const k = counts.get(c.id)!;
+      const subs = childrenByParent.get(c.id) ?? [];
+      return (
+        <div key={c.id} className="pj-commission-block">
+          <CommissionCard c={c} count={k} level="root" />
+          {subs.length > 0 && (
+            <div className="pj-subcommissions">
+              {subs.map((sub) => (
+                <CommissionCard key={sub.id} c={sub} count={counts.get(sub.id)!} level="sub" />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    });
+
   return (
     <main className="civiq-main pj-detail-page">
       <div className="pj-page-header">
@@ -100,33 +123,20 @@ export default async function CommissionsListPage() {
           </p>
         </div>
       ) : (
-        <div className="pj-commissions-tree">
-          {rootCommissions.map((c) => {
-            const k = counts.get(c.id)!;
-            const subs = childrenByParent.get(c.id) ?? [];
-            return (
-              <div key={c.id} className="pj-commission-block">
-                <CommissionCard
-                  c={c}
-                  count={k}
-                  level="root"
-                />
-                {subs.length > 0 && (
-                  <div className="pj-subcommissions">
-                    {subs.map((sub) => (
-                      <CommissionCard
-                        key={sub.id}
-                        c={sub}
-                        count={counts.get(sub.id)!}
-                        level="sub"
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <>
+          {commissionsThematiques.length > 0 && (
+            <div className="pj-commission-group">
+              {conseils.length > 0 && <h2 className="pj-commission-group-title">Commissions</h2>}
+              <div className="pj-commissions-tree">{renderBlocks(commissionsThematiques)}</div>
+            </div>
+          )}
+          {conseils.length > 0 && (
+            <div className="pj-commission-group">
+              <h2 className="pj-commission-group-title">Conseils</h2>
+              <div className="pj-commissions-tree">{renderBlocks(conseils)}</div>
+            </div>
+          )}
+        </>
       )}
     </main>
   );

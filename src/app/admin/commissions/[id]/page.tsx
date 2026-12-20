@@ -12,6 +12,7 @@ import CommissionProjectsEditor from "@/components/projects/CommissionProjectsEd
 import CommissionAdminActions from "@/components/projects/CommissionAdminActions";
 import CommissionIcon from "@/components/projects/CommissionIcon";
 import NewCommissionDialog from "@/components/projects/NewCommissionDialog";
+import PlanningDatesDialog from "@/components/projects/PlanningDatesDialog";
 import type { ProjectPhase } from "@/lib/projects/types";
 import { filtrerProjetsVisibles } from "@/lib/projects/confidentialite";
 
@@ -136,6 +137,9 @@ export default async function CommissionDetailPage({ params }: PageProps) {
               presetParentId={detail.commission.id}
               buttonLabel="Nouvelle sous-commission"
             />
+          )}
+          {canCreateSession && (
+            <PlanningDatesDialog commissionId={id} commissionNom={detail.commission.nom} />
           )}
           {canCreateSession && (
             <Link

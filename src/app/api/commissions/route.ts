@@ -18,6 +18,7 @@ interface CreateBody {
   color?: string;
   icon?: string;
   parent_id?: string | null;
+  type?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
       color: /^#[0-9A-Fa-f]{6}$/.test(body.color ?? "") ? body.color : "#5A8DEE",
       icon: body.icon?.trim() || "Gavel",
       parent_id: body.parent_id || null,
+      type: body.type === "conseil" ? "conseil" : "commission",
     })
     .select("*")
     .single();
