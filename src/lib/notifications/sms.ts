@@ -1,4 +1,5 @@
 import { createServiceClient } from "@/lib/supabase-server";
+import { versE164 } from "@/lib/notifications/telephone";
 
 // ═══════════════════════════════════════════════════════════════
 // Notifications SMS via Twilio
@@ -34,8 +35,12 @@ interface SmsResult {
   failed: number;
 }
 
-async function sendOneSms(to: string, body: string): Promise<void> {
+async function sendOneSms(saisie: string, body: string): Promise<void> {
   if (!smsEnabled()) return;
+  // Twilio exige le format E.164 (erreur 21211 sinon) : les numéros
+  // enregistrés au format national (06…) sont convertis ici.
+  const to = versE164(saisie);
+  if (!to) throw new Error("Numéro de téléphone inexploitable (format attendu : 06… ou +33…)");
   const url = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`;
   const auth = Buffer.from(`${TWILIO_SID}:${TWILIO_TOKEN}`).toString("base64");
   const params = new URLSearchParams({

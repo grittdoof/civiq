@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { versE164 } from "@/lib/notifications/telephone";
 import { createClient, createServiceClient } from "@/lib/supabase-server";
 import { smsEnabled } from "@/lib/notifications/sms";
 
@@ -55,7 +56,11 @@ export async function PATCH(request: NextRequest) {
   }
   if ("sms_phone" in updates && typeof updates.sms_phone === "string") {
     const v = (updates.sms_phone as string).trim();
-    updates.sms_phone = v || null;
+    if (v && !versE164(v)) {
+      return NextResponse.json({ error: "Numéro de téléphone invalide (exemple : 06 12 34 56 78)" }, { status: 400 });
+    }
+    // Enregistré au format international, seul accepté par Twilio
+    updates.sms_phone = v ? versE164(v) : null;
   }
 
   // Validation simple : sms_enabled implique sms_phone non null
