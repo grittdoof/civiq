@@ -3055,3 +3055,61 @@ button.pj-statut-membre { cursor: pointer; }
 .pj-session-infos-form { margin-top: 12px; padding: 16px; display: grid; gap: 14px; max-width: 720px; }
 .pj-session-infos-field { display: grid; gap: 0; }
 .pj-session-infos-field .civiq-field-label { margin-bottom: 6px; }
+
+/* ═══ Lot 1 commissions 2027 — sélecteur de nature + saisie groupée des dates ═══ */
+.pj-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--civiq-surface-2, #f1f5f9);
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+.pj-segmented-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--civiq-text-light, #666);
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+}
+.pj-segmented-btn:hover:not(.is-active) { color: var(--civiq-text, #1a2744); }
+.pj-segmented-btn.is-active {
+  background: #fff;
+  color: var(--civiq-primary, #1a2744);
+  box-shadow: 0 2px 6px oklch(0 0 0 / 0.08);
+  font-weight: 600;
+}
+
+/* Groupes de la liste des commissions (Commissions / Conseils) */
+.pj-commission-group + .pj-commission-group { margin-top: 28px; }
+.pj-commission-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--civiq-text-soft, #8a94a6);
+  margin: 0 0 12px;
+}
+
+/* Dialogue de saisie groupée des dates */
+.pj-planning-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .pj-planning-grid { grid-template-columns: 1fr; } }
+.pj-planning-rows { display: grid; gap: 8px; margin-top: 6px; }
+.pj-planning-row { display: flex; align-items: center; gap: 8px; }
+.pj-planning-row .pj-input { flex: 1; }
+.pj-planning-row-remove {
+  appearance: none; border: none; background: transparent; cursor: pointer;
+  color: var(--civiq-text-soft, #8a94a6); display: inline-flex; padding: 4px; border-radius: 6px;
+}
+.pj-planning-row-remove:hover { color: var(--destructive, #e74c3c); background: var(--civiq-surface-2, #f1f5f9); }
+.pj-planning-errors {
+  margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+  background: var(--warning-light, #fff4e0); color: var(--civiq-text, #1a2744); font-size: 13px;
+}
+.pj-planning-errors ul { margin: 6px 0 0; padding-left: 18px; }
+.pj-planning-summary { font-size: 13px; color: var(--civiq-text-soft, #8a94a6); margin-top: 8px; }

@@ -28,6 +28,7 @@ interface PatchBody {
   /** null = liste de la commune ; texte ou tableau = liste propre. */
   copie_emails?: string | string[] | null;
   convoquer_suppleants?: boolean;
+  type?: string;
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
@@ -46,6 +47,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
   if ("description" in body) updates.description = body.description?.trim() || null;
   if ("responsable_user_id" in body) updates.responsable_user_id = body.responsable_user_id || null;
   if (typeof body.active === "boolean") updates.active = body.active;
+  if (body.type === "commission" || body.type === "conseil") updates.type = body.type;
   if (typeof body.convoquer_suppleants === "boolean") updates.convoquer_suppleants = body.convoquer_suppleants;
   if ("copie_emails" in body) {
     if (body.copie_emails === null) updates.copie_emails = null;

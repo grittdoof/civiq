@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2 } from "lucide-react";
-import { COMMISSION_COLOR_PALETTE, COMMISSION_ICONS, type CommissionIconName } from "@/lib/projects/types";
+import {
+  COMMISSION_COLOR_PALETTE,
+  COMMISSION_ICONS,
+  COMMISSION_TYPE_DEFAULT_ICON,
+  type CommissionIconName,
+  type CommissionType,
+} from "@/lib/projects/types";
 import CommissionIcon from "./CommissionIcon";
 
 interface Profile { id: string; full_name: string | null; }
@@ -27,13 +33,25 @@ export default function NewCommissionDialog({
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [type, setType] = useState<CommissionType>("commission");
   const [nom, setNom] = useState("");
   const [description, setDescription] = useState("");
   const [responsable, setResponsable] = useState("");
   const [parentId, setParentId] = useState(presetParentId ?? "");
   const [color, setColor] = useState(COMMISSION_COLOR_PALETTE[0]);
   const [icon, setIcon] = useState<CommissionIconName>("Gavel");
+  const [iconTouched, setIconTouched] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // Un conseil (Bureau, Majoritaire…) n'a pas de sous-commission.
+  const isConseil = type === "conseil" && !presetParentId;
+
+  function chooseType(t: CommissionType) {
+    setType(t);
+    if (t === "conseil") setParentId("");
+    // Suggère l'icône adaptée tant que l'utilisateur n'en a pas choisi une.
+    if (!iconTouched) setIcon(COMMISSION_TYPE_DEFAULT_ICON[t] as CommissionIconName);
+  }
 
   // Si on a un parent pré-sélectionné, on calque sa couleur/icône par défaut
   // pour suggérer la cohérence visuelle (l'utilisateur peut changer).
@@ -58,15 +76,17 @@ export default function NewCommissionDialog({
         color,
         icon,
         parent_id: parentId || null,
+        type: presetParentId ? "commission" : type,
       }),
     });
     setLoading(false);
     if (res.ok) {
       setOpen(false);
+      setType("commission");
       setNom(""); setDescription(""); setResponsable("");
       setParentId(presetParentId ?? "");
       setColor(COMMISSION_COLOR_PALETTE[0]);
-      setIcon("Gavel");
+      setIcon("Gavel"); setIconTouched(false);
       router.refresh();
     }
   }
@@ -89,19 +109,60 @@ export default function NewCommissionDialog({
         <div className="pj-modal-backdrop" onClick={() => !loading && setOpen(false)}>
           <div className="pj-modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="pj-modal-title">
-              {isSubcommission ? "Nouvelle sous-commission" : "Nouvelle commission municipale"}
+              {isSubcommission
+                ? "Nouvelle sous-commission"
+                : isConseil
+                ? "Nouveau conseil"
+                : "Nouvelle commission municipale"}
             </h3>
             <div className="pj-modal-body">
+              {/* Nature : commission thématique ou conseil de gouvernance.
+                  Masqué pour une sous-commission (toujours une commission). */}
+              {!presetParentId && (
+                <>
+                  <label className="civiq-field-label">Nature</label>
+                  <div className="pj-segmented" role="group" aria-label="Nature de l'instance">
+                    <button
+                      type="button"
+                      className={`pj-segmented-btn ${type === "commission" ? "is-active" : ""}`}
+                      aria-pressed={type === "commission"}
+                      onClick={() => chooseType("commission")}
+                    >
+                      Commission
+                    </button>
+                    <button
+                      type="button"
+                      className={`pj-segmented-btn ${type === "conseil" ? "is-active" : ""}`}
+                      aria-pressed={type === "conseil"}
+                      onClick={() => chooseType("conseil")}
+                    >
+                      Conseil
+                    </button>
+                  </div>
+                  <p className="pj-table-sub" style={{ marginTop: 2 }}>
+                    {type === "conseil"
+                      ? "Instance de gouvernance récurrente (Conseil Bureau, Conseil Majoritaire…)."
+                      : "Commission thématique qui suit des projets (Finances, Urbanisme…)."}
+                  </p>
+                </>
+              )}
+
               <label className="civiq-field-label">Nom</label>
               <input
                 className="pj-input"
-                placeholder={isSubcommission ? "ex : Voirie, Aménagement…" : "ex : Finances, Travaux/Voirie, Urbanisme…"}
+                placeholder={
+                  isSubcommission
+                    ? "ex : Voirie, Aménagement…"
+                    : isConseil
+                    ? "ex : Conseil Bureau, Conseil Majoritaire…"
+                    : "ex : Finances, Travaux/Voirie, Urbanisme…"
+                }
                 value={nom}
                 onChange={(e) => setNom(e.target.value)}
               />
 
-              {/* Sélecteur parent — masqué si pré-sélectionné */}
-              {!presetParentId && possibleParents.length > 0 && (
+              {/* Sélecteur parent — masqué si pré-sélectionné ou pour un conseil */}
+              {!presetParentId && !isConseil && possibleParents.length > 0 && (
                 <>
                   <label className="civiq-field-label">Commission parente (sous-commission)</label>
                   <select
@@ -171,7 +232,7 @@ export default function NewCommissionDialog({
                   <button
                     type="button"
                     key={name}
-                    onClick={() => setIcon(name)}
+                    onClick={() => { setIcon(name); setIconTouched(true); }}
                     className={`pj-icon-swatch ${icon === name ? "is-selected" : ""}`}
                     style={icon === name ? { background: color, color: "#fff", borderColor: color } : undefined}
                     aria-label={name}
