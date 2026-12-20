@@ -398,6 +398,8 @@ export interface Commission {
   icon: string;
   /** Commission parente (pour les sous-commissions) */
   parent_id: string | null;
+  /** Dernier envoi groupé des dates prévisionnelles (migration 067) */
+  dates_previsionnelles_sent_at?: string | null;
   created_at: string;
 }
 
