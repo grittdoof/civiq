@@ -57,6 +57,8 @@ export interface BudgetLineFields {
   chapitre_m57?: string | null;
   operation?: string | null;
   notes?: string | null;
+  /** Dépense prioritaire : FCTVA au taux bonifié (migration 069). */
+  fctva_prioritaire?: boolean;
 }
 
 export function parseBudgetLine(body: Record<string, unknown>, creation: boolean): Parsed<BudgetLineFields> {
@@ -87,6 +89,7 @@ export function parseBudgetLine(body: Record<string, unknown>, creation: boolean
     if (!["previsionnel", "engage", "mandate"].includes(String(body.etat))) return { ok: false, error: "État inconnu." };
     f.etat = body.etat as BudgetLineFields["etat"];
   }
+  if ("fctva_prioritaire" in body) f.fctva_prioritaire = body.fctva_prioritaire === true || body.fctva_prioritaire === "true";
   for (const k of ["chapitre_m57", "operation", "notes"] as const) {
     const v = text(body[k], k === "notes" ? 2000 : 60);
     if (v !== undefined) f[k] = v;

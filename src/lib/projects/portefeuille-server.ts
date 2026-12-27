@@ -51,7 +51,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
           .select("id, project_id, libelle, statut, fait, echeance, date_previsionnelle, date_reelle, est_un_jalon, remonter_au_reporting, commentaire, commentaire_note_interne, ordre, created_at")
           .in("project_id", ids).is("deleted_at", null),
         service.from("project_budget_lines")
-          .select("project_id, sens, base, taux_tva, etat, montant_prevu, montant_reel")
+          .select("project_id, sens, base, taux_tva, etat, montant_prevu, montant_reel, fctva_prioritaire")
           .in("project_id", ids).is("deleted_at", null),
         service.from("financings")
           .select("project_id, statut, montant_demande, montant_obtenu, date_demande, date_ar")
@@ -109,6 +109,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
       devis: devisParProjet.get(p.id) ?? [],
       seuilDelegationHt: settings.seuil_delegation_maire_ht,
       tauxFctva: settings.taux_fctva,
+      tauxFctvaPrioritaire: settings.taux_fctva_prioritaire,
       now,
     }));
   }

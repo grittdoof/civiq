@@ -1407,3 +1407,29 @@ Depuis l'accueil public, un compte **déjà connecté** clique « Connexion » (
 
 ### Point d'attention
 - **Ne jamais pointer un `<Link>` / `router.push` vers une page qui redirige** (`/admin`, `/admin/accueil`, pages d'authentification pour un connecté) : utiliser `<a>` ou `window.location`, ou viser directement la destination finale.
+
+## Session 39 — Réforme du FCTVA (loi de finances 2027) (2026-12-27)
+
+### Prompt de départ
+> « Met à jour le module incluant le FCTVA, vérifie bien dans tout le code et met à jour avec cette évolution réglementaire. » (article Maire-info du 18/12/2026 joint)
+
+### Règle retenue (article)
+- Taux de droit commun : **16,404 % → 11,404 %** (TTC des dépenses d'investissement).
+- Taux bonifié **16,404 %** maintenu pour les dépenses prioritaires : voirie, rénovation de bâtiments scolaires, modernisation des Sdis, dépenses « vertes ».
+- Rétroactif : dépenses engagées en 2025 et 2026 ; FCTVA versé dès 2027.
+- ⚠ L'article dit aussi que le FCTVA est « amputé de 25 % », chiffre qui ne correspond pas à 16,404 → 11,404 (−30 %). Le module suit le taux explicite ; **à confirmer au texte officiel** avant mise en production.
+
+### Livrés
+- **Migration 069** (non appliquée en production) : `commune_settings.taux_fctva` défaut 11,404 (les lignes encore à 16,404 sont alignées) ; `commune_settings.taux_fctva_prioritaire` (16,404) ; `project_budget_lines.fctva_prioritaire` (boolean, faux par défaut) ; `project_financement()` calcule le FCTVA **ligne par ligne** (courant + bonifié). Retour arrière : `supabase/rollback/069_fctva_reforme_2027_down.sql`.
+- Miroir TS `financement.ts` (`calculerPlan`) : même arrondi par ligne ; constantes `TAUX_FCTVA_COURANT`, `TAUX_FCTVA_PRIORITAIRE`, `FCTVA_PRIORITAIRE_EXEMPLES`.
+- Budget : case « Dépense prioritaire (FCTVA bonifié) » pour les dépenses d'investissement (ajout et ligne existante) ; API et analyse de saisie (`parseBudgetLine`).
+- Plan de financement : détail du FCTVA au taux bonifié, aide repliée mise à jour.
+- Paramètres de la commune : taux de droit commun et taux bonifié, textes d'aide corrigés.
+- Appelants serveur (fiche, PDF, Word, portefeuille, PPI, pilotage) : nouveau taux transmis et colonne lue.
+- Tests : `tests/unit/projects/fctva-reforme.test.ts` (8) → 438 ✓ ; `tsc` 0.
+
+### Points d'attention
+- **Toute évolution du calcul FCTVA se fait des deux côtés** : `project_financement()` (SQL) et `calculerPlan()` (TS).
+- Un événement n'a jamais de FCTVA (inchangé).
+- Rétroactivité : pas de logique par date d'engagement ; toutes les dépenses du module (2026 et après) sont traitées au taux réduit sauf case cochée.
+- Non vérifié en base : la migration 069 n'a pas été rejouée (pas de Postgres local) ; à essayer à blanc avant application.

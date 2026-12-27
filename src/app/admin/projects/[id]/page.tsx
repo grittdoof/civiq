@@ -106,7 +106,7 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
   const [{ data: budgetData }, { data: quotesData }, { data: seuilsData }, settings, { data: planData }, { data: financingsData }] =
     await Promise.all([
       service.from("project_budget_lines")
-        .select("id, sens, categorie, libelle, montant_prevu, montant_reel, base, taux_tva, etat, chapitre_m57, operation, notes")
+        .select("id, sens, categorie, libelle, montant_prevu, montant_reel, base, taux_tva, etat, chapitre_m57, operation, notes, fctva_prioritaire")
         .is("deleted_at", null).eq("project_id", id).order("created_at"),
       service.from("project_quotes")
         .select("id, prestataire, contact_id, objet, lot, montant_ht, taux_tva, montant_ttc, date_reception, validite, statut, document_id, notes")
@@ -435,6 +435,7 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
                 lignes={budgetRows}
                 subventions={subventions}
                 tauxFctva={settings.taux_fctva}
+                tauxFctvaPrioritaire={settings.taux_fctva_prioritaire}
                 canEdit={canEdit && !fige}
                 initial={{
                   emprunt_prevu: extC.emprunt_prevu ?? null,

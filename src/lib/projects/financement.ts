@@ -15,6 +15,19 @@ export const BUDGET_ETAT_META: Record<BudgetEtat, { label: string; aide: string 
   mandate: { label: "Payé", aide: "La facture est payée (mandatée par la commune)." },
 };
 
+// ─── FCTVA (réforme de la loi de finances pour 2027, migration 069) ───
+/** Taux de droit commun, en % du TTC (16,404 % avant la réforme). */
+export const TAUX_FCTVA_COURANT = 11.404;
+/** Taux bonifié, réservé aux dépenses prioritaires. */
+export const TAUX_FCTVA_PRIORITAIRE = 16.404;
+/** Dépenses ouvrant droit au taux bonifié (cochées ligne par ligne). */
+export const FCTVA_PRIORITAIRE_EXEMPLES = [
+  "voirie",
+  "rénovation de bâtiments scolaires",
+  "modernisation des services départementaux d'incendie et de secours (Sdis)",
+  "dépenses « vertes »",
+];
+
 export interface LigneBudget {
   sens: "depense" | "recette";
   base: BudgetBase;
@@ -22,6 +35,8 @@ export interface LigneBudget {
   etat: BudgetEtat;
   montant_prevu: number | null;
   montant_reel: number | null;
+  /** Dépense prioritaire : FCTVA au taux bonifié (absent = non prioritaire). */
+  fctva_prioritaire?: boolean | null;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -76,8 +91,12 @@ export interface PlanFinancement {
   subventions_accordees: number;
   aides_retenues: number;
   emprunt: number;
+  /** FCTVA total (taux de droit commun + taux bonifié). */
   fctva: number;
+  /** Part du FCTVA calculée au taux bonifié (dépenses prioritaires). */
+  fctva_prioritaire: number;
   taux_fctva: number;
+  taux_fctva_prioritaire: number;
   autofinancement_invest: number;
   autofinancement_fonct: number;
   reste_a_financer: number;
@@ -98,6 +117,7 @@ export function calculerPlan(input: {
   autofinancement_invest: number | null;
   autofinancement_fonct: number | null;
   taux_fctva: number;
+  taux_fctva_prioritaire?: number;
 }): PlanFinancement {
   const dep = input.lignes.filter((l) => l.sens === "depense");
   const cout_ht = r2(dep.reduce((s, l) => s + montantLigne(l, "ht"), 0));
@@ -116,7 +136,19 @@ export function calculerPlan(input: {
   const emprunt = Number(input.emprunt ?? 0);
   const afi = Number(input.autofinancement_invest ?? 0);
   const aff = Number(input.autofinancement_fonct ?? 0);
-  const fctva = input.type === "investissement" ? r2((cout_ttc * input.taux_fctva) / 100) : 0;
+  // FCTVA : par ligne de dépense, sur le TTC, arrondi à la ligne (miroir de project_financement).
+  const tauxPrio = input.taux_fctva_prioritaire ?? TAUX_FCTVA_PRIORITAIRE;
+  let fctvaCourant = 0, fctvaPrio = 0;
+  if (input.type === "investissement") {
+    for (const l of dep) {
+      const ttc = montantLigne(l, "ttc");
+      if (l.fctva_prioritaire) fctvaPrio += r2((ttc * tauxPrio) / 100);
+      else fctvaCourant += r2((ttc * input.taux_fctva) / 100);
+    }
+  }
+  fctvaCourant = r2(fctvaCourant);
+  fctvaPrio = r2(fctvaPrio);
+  const fctva = r2(fctvaCourant + fctvaPrio);
   const part = r2(cout_ht - aides);
   const has = cout_ht > 0;
   return {
@@ -128,7 +160,9 @@ export function calculerPlan(input: {
     aides_retenues: r2(aides),
     emprunt,
     fctva,
+    fctva_prioritaire: fctvaPrio,
     taux_fctva: input.taux_fctva,
+    taux_fctva_prioritaire: tauxPrio,
     autofinancement_invest: afi,
     autofinancement_fonct: aff,
     reste_a_financer: r2(cout_ttc - aides - fctva - emprunt - afi - aff),

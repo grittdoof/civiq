@@ -4,10 +4,11 @@
 //
 //   A. Délégation du conseil au maire (art. L.2122-22 4° CGCT)
 //   B. Guide interne des achats (désactivé par défaut)
-//   C. Taux FCTVA, code INSEE
+//   C. Taux FCTVA (droit commun et bonifié, réforme 2027), code INSEE
 // ═══════════════════════════════════════════════════════════════
 
 import { lireListeEmails, MAX_COPIE } from "./copie";
+import { TAUX_FCTVA_COURANT, TAUX_FCTVA_PRIORITAIRE } from "./financement";
 
 export interface CommuneParametres {
   commune_id: string;
@@ -18,6 +19,7 @@ export interface CommuneParametres {
   nb_devis_exige: number;
   seuil_devis_exige_ht: number;
   taux_fctva: number;
+  taux_fctva_prioritaire: number;
   code_insee: string | null;
   taux_inflation: number;
   taux_actualisation: number;
@@ -33,7 +35,8 @@ export const DEFAULT_PARAMETRES: Omit<CommuneParametres, "commune_id"> = {
   regles_internes_actives: false,
   nb_devis_exige: 3,
   seuil_devis_exige_ht: 5000,
-  taux_fctva: 16.404,
+  taux_fctva: TAUX_FCTVA_COURANT,
+  taux_fctva_prioritaire: TAUX_FCTVA_PRIORITAIRE,
   code_insee: null,
   taux_inflation: 2,
   taux_actualisation: 4,
@@ -97,7 +100,7 @@ export function validateParametresPatch(body: Record<string, unknown>, current: 
     else updates.seuil_devis_exige_ht = seuilDevis;
   }
 
-  for (const key of ["taux_fctva", "taux_inflation", "taux_actualisation"] as const) {
+  for (const key of ["taux_fctva", "taux_fctva_prioritaire", "taux_inflation", "taux_actualisation"] as const) {
     const v = toNumber(body[key]);
     if (v === undefined) continue;
     if (v === null || Number.isNaN(v) || v < 0 || v > 100) errors[key] = "Un pourcentage entre 0 et 100.";

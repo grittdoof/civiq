@@ -29,7 +29,7 @@ export async function chargerFiche(communeId: string, projectId: string, variant
   if (!p) return null;
   const service = await createServiceClient();
   const [{ data: lignes }, { data: delibs }, settings] = await Promise.all([
-    service.from("project_budget_lines").select("sens, base, taux_tva, etat, montant_prevu, montant_reel").eq("project_id", projectId).is("deleted_at", null),
+    service.from("project_budget_lines").select("sens, base, taux_tva, etat, montant_prevu, montant_reel, fctva_prioritaire").eq("project_id", projectId).is("deleted_at", null),
     service.from("project_deliberations").select("numero, date_seance, objet").eq("project_id", projectId).is("deleted_at", null).order("date_seance"),
     getCommuneSettings(communeId),
   ]);
@@ -67,5 +67,6 @@ export async function chargerFiche(communeId: string, projectId: string, variant
     deliberations: (delibs ?? []) as Array<{ numero: string | null; date_seance: string | null; objet: string | null }>,
     documents: detail.documents as unknown as Array<{ nom: string; note_interne?: boolean | null }>,
     tauxFctva: settings.taux_fctva,
+    tauxFctvaPrioritaire: settings.taux_fctva_prioritaire,
   });
 }

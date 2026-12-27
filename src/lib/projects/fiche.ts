@@ -55,6 +55,7 @@ export interface FicheInput {
   deliberations: Array<{ numero: string | null; date_seance: string | null; objet: string | null }>;
   documents: Array<{ nom: string; note_interne?: boolean | null }>;
   tauxFctva: number;
+  tauxFctvaPrioritaire: number;
   now?: Date;
 }
 
@@ -151,6 +152,7 @@ export function construireFiche(input: FicheInput): FicheData {
       autofinancement_invest: input.projet.autofinancement_invest ?? null,
       autofinancement_fonct: input.projet.autofinancement_fonct ?? null,
       taux_fctva: input.tauxFctva,
+      taux_fctva_prioritaire: input.tauxFctvaPrioritaire,
     });
     budget = { kind: "investissement", prevuHt: t.prevu, engageHt: t.engage, mandateHt: t.mandate, plan };
   } else if (evenement) {

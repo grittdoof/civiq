@@ -30,6 +30,7 @@ interface Props {
     autofinancement_assume_le: string | null;
   };
   tauxFctva: number;
+  tauxFctvaPrioritaire: number;
   canEdit: boolean;
 }
 
@@ -40,7 +41,7 @@ const num = (s: string) => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 
-export default function PlanFinancement({ projectId, serverPlan, lignes, subventions, initial, tauxFctva, canEdit }: Props) {
+export default function PlanFinancement({ projectId, serverPlan, lignes, subventions, initial, tauxFctva, tauxFctvaPrioritaire, canEdit }: Props) {
   const router = useRouter();
   const [emprunt, setEmprunt] = useState(initial.emprunt_prevu?.toString() ?? "");
   const [afi, setAfi] = useState(initial.autofinancement_invest?.toString() ?? "");
@@ -52,9 +53,10 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
   const live = useMemo(
     () => calculerPlan({
       type: "investissement", lignes, subventions,
-      emprunt: num(emprunt), autofinancement_invest: num(afi), autofinancement_fonct: num(aff), taux_fctva: tauxFctva,
+      emprunt: num(emprunt), autofinancement_invest: num(afi), autofinancement_fonct: num(aff),
+      taux_fctva: tauxFctva, taux_fctva_prioritaire: tauxFctvaPrioritaire,
     }),
-    [lignes, subventions, emprunt, afi, aff, tauxFctva],
+    [lignes, subventions, emprunt, afi, aff, tauxFctva, tauxFctvaPrioritaire],
   );
   const plan = dirty || !serverPlan ? live : serverPlan;
 
@@ -128,7 +130,13 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
           <tr><th scope="row">Subventions accordées</th><td>{formatEuros(plan.subventions_accordees)}</td></tr>
           <tr><th scope="row">Emprunt à prévoir</th><td>{formatEuros(plan.emprunt)}</td></tr>
           <tr>
-            <th scope="row">Récupération de la TVA (FCTVA)<span className="pj-table-sub"> — {String(plan.taux_fctva).replace(".", ",")} % du TTC</span></th>
+            <th scope="row">
+              Récupération de la TVA (FCTVA)
+              <span className="pj-table-sub"> — {String(plan.taux_fctva).replace(".", ",")} % du TTC</span>
+              {plan.fctva_prioritaire > 0 && (
+                <span className="pj-table-sub"> dont {formatEuros(plan.fctva_prioritaire)} au taux bonifié de {String(plan.taux_fctva_prioritaire).replace(".", ",")} %</span>
+              )}
+            </th>
             <td>{formatEuros(plan.fctva)}</td>
           </tr>
           <tr><th scope="row">Part payée par la commune — investissement</th><td>{formatEuros(plan.autofinancement_invest)}</td></tr>
@@ -143,6 +151,12 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
         <p>
           L&apos;État rembourse à la commune une partie de la TVA payée sur ses investissements (FCTVA), en général un à deux ans
           après la dépense : c&apos;est une recette, mais elle arrive tard.
+        </p>
+        <p>
+          Depuis la réforme de la loi de finances pour 2027, le taux de droit commun baisse à {String(plan.taux_fctva).replace(".", ",")} %.
+          Il reste à {String(plan.taux_fctva_prioritaire).replace(".", ",")} % pour les dépenses prioritaires (voirie, rénovation de bâtiments
+          scolaires, modernisation des Sdis, dépenses « vertes »), à cocher ligne par ligne dans le budget. Les dépenses engagées
+          depuis 2025 sont concernées.
         </p>
       </FieldHelp>
 
