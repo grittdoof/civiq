@@ -38,6 +38,14 @@ Sentry.init({
     "AbortError",
     "TypeError: cancelled",
   ],
+
+  // Scripts injectés dans la page par les extensions du navigateur : leurs
+  // erreurs ne viennent pas de l'application (ex. frame_ant.js qui enveloppe
+  // fetch et laisse remonter une coupure réseau que notre code intercepte).
+  denyUrls: [
+    /^(chrome|moz|safari(-web)?)-extension:\/\//i,
+    /\/frame_ant\//i,
+  ],
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
