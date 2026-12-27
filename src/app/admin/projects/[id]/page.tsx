@@ -106,7 +106,7 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
   const [{ data: budgetData }, { data: quotesData }, { data: seuilsData }, settings, { data: planData }, { data: financingsData }] =
     await Promise.all([
       service.from("project_budget_lines")
-        .select("id, sens, categorie, libelle, montant_prevu, montant_reel, base, taux_tva, etat, chapitre_m57, operation, notes, fctva_prioritaire")
+        .select("id, sens, categorie, libelle, montant_prevu, montant_reel, base, taux_tva, etat, chapitre_m57, operation, notes")
         .is("deleted_at", null).eq("project_id", id).order("created_at"),
       service.from("project_quotes")
         .select("id, prestataire, contact_id, objet, lot, montant_ht, taux_tva, montant_ttc, date_reception, validite, statut, document_id, notes")
@@ -153,6 +153,7 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
     autofinancement_assume?: boolean;
     autofinancement_assume_par?: string | null;
     autofinancement_assume_le?: string | null;
+    fctva_bonifie?: boolean;
   };
   const baseBudget = type === "investissement" ? "ht" : "ttc";
   const totaux = totauxBudget(budgetRows, baseBudget);
@@ -434,13 +435,13 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
                 serverPlan={serverPlan}
                 lignes={budgetRows}
                 subventions={subventions}
-                tauxFctva={settings.taux_fctva}
-                tauxFctvaPrioritaire={settings.taux_fctva_prioritaire}
+                tauxFctva={{ taux_fctva: settings.taux_fctva, taux_fctva_bonifie: settings.taux_fctva_bonifie }}
                 canEdit={canEdit && !fige}
                 initial={{
                   emprunt_prevu: extC.emprunt_prevu ?? null,
                   autofinancement_invest: extC.autofinancement_invest ?? null,
                   autofinancement_fonct: extC.autofinancement_fonct ?? null,
+                  fctva_bonifie: !!extC.fctva_bonifie,
                   autofinancement_assume: !!extC.autofinancement_assume,
                   autofinancement_assume_par_nom: assumePar,
                   autofinancement_assume_le: extC.autofinancement_assume_le ?? null,

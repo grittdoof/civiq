@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { createServiceClient } from "@/lib/supabase-server";
-import type { LigneBudget } from "./financement";
+import { tauxFctvaProjet, type LigneBudget } from "./financement";
 import { getCommuneSettings, listProjects, type ProjectListItem } from "./queries";
 import {
   alertesProjet,
@@ -51,7 +51,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
           .select("id, project_id, libelle, statut, fait, echeance, date_previsionnelle, date_reelle, est_un_jalon, remonter_au_reporting, commentaire, commentaire_note_interne, ordre, created_at")
           .in("project_id", ids).is("deleted_at", null),
         service.from("project_budget_lines")
-          .select("project_id, sens, base, taux_tva, etat, montant_prevu, montant_reel, fctva_prioritaire")
+          .select("project_id, sens, base, taux_tva, etat, montant_prevu, montant_reel")
           .in("project_id", ids).is("deleted_at", null),
         service.from("financings")
           .select("project_id, statut, montant_demande, montant_obtenu, date_demande, date_ar")
@@ -95,6 +95,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
     };
   });
 
+  const bonifies = new Set(items.filter((p) => (p as { fctva_bonifie?: boolean }).fctva_bonifie).map((p) => p.id));
   const now = new Date();
   const statuts = new Map<string, StatutProjet>();
   const alertes = new Map<string, AlertesProjet>();
@@ -108,8 +109,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
       subventions: subventionsParProjet.get(p.id) ?? [],
       devis: devisParProjet.get(p.id) ?? [],
       seuilDelegationHt: settings.seuil_delegation_maire_ht,
-      tauxFctva: settings.taux_fctva,
-      tauxFctvaPrioritaire: settings.taux_fctva_prioritaire,
+      tauxFctva: tauxFctvaProjet(bonifies.has(p.id), settings),
       now,
     }));
   }

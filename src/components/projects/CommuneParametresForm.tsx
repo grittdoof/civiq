@@ -25,7 +25,7 @@ type FormState = {
   nb_devis_exige: string;
   seuil_devis_exige_ht: string;
   taux_fctva: string;
-  taux_fctva_prioritaire: string;
+  taux_fctva_bonifie: string;
   copie_emails: string;
   code_insee: string;
 };
@@ -39,7 +39,7 @@ function toForm(p: CommuneParametres): FormState {
     nb_devis_exige: String(p.nb_devis_exige),
     seuil_devis_exige_ht: String(p.seuil_devis_exige_ht),
     taux_fctva: String(p.taux_fctva),
-    taux_fctva_prioritaire: String(p.taux_fctva_prioritaire),
+    taux_fctva_bonifie: String(p.taux_fctva_bonifie),
     copie_emails: (p.copie_emails ?? []).join("\n"),
     code_insee: p.code_insee ?? "",
   };
@@ -271,23 +271,23 @@ export default function CommuneParametresForm({ initial, canEdit }: Props) {
               {fieldError("taux_fctva")}
             </div>
             <div className="civiq-field">
-              <label htmlFor="taux_fctva_prioritaire" className="civiq-field-label">
-                Taux bonifié du FCTVA, en % (dépenses prioritaires)
+              <label htmlFor="taux_fctva_bonifie" className="civiq-field-label">
+                Taux bonifié du FCTVA, en %
               </label>
-              <p id="fctva-prio-hint" className="civiq-field-hint">
-                Appliqué aux seules dépenses cochées « prioritaire » dans le budget : voirie, rénovation de bâtiments
-                scolaires, modernisation des Sdis, dépenses « vertes ». Taux en vigueur : 16,404 %.
+              <p id="fctva-bonifie-hint" className="civiq-field-hint">
+                Appliqué aux seuls projets cochés « Éligible au taux bonifié » dans leur plan de financement. Taux prévu par
+                la loi de finances pour 2027 : 16,404 %.
               </p>
               <input
-                id="taux_fctva_prioritaire"
+                id="taux_fctva_bonifie"
                 className="civiq-input"
                 inputMode="decimal"
-                value={form.taux_fctva_prioritaire}
-                onChange={(e) => set("taux_fctva_prioritaire", e.target.value)}
-                aria-invalid={!!errors.taux_fctva_prioritaire}
-                aria-describedby={describedBy("taux_fctva_prioritaire", "fctva-prio-hint")}
+                value={form.taux_fctva_bonifie}
+                onChange={(e) => set("taux_fctva_bonifie", e.target.value)}
+                aria-invalid={!!errors.taux_fctva_bonifie}
+                aria-describedby={describedBy("taux_fctva_bonifie", "fctva-bonifie-hint")}
               />
-              {fieldError("taux_fctva_prioritaire")}
+              {fieldError("taux_fctva_bonifie")}
             </div>
           </div>
         </section>

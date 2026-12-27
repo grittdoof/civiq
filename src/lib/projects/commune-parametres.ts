@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { lireListeEmails, MAX_COPIE } from "./copie";
-import { TAUX_FCTVA_COURANT, TAUX_FCTVA_PRIORITAIRE } from "./financement";
+import { TAUX_FCTVA_COURANT, TAUX_FCTVA_BONIFIE } from "./financement";
 
 export interface CommuneParametres {
   commune_id: string;
@@ -19,7 +19,7 @@ export interface CommuneParametres {
   nb_devis_exige: number;
   seuil_devis_exige_ht: number;
   taux_fctva: number;
-  taux_fctva_prioritaire: number;
+  taux_fctva_bonifie: number;
   code_insee: string | null;
   taux_inflation: number;
   taux_actualisation: number;
@@ -36,7 +36,7 @@ export const DEFAULT_PARAMETRES: Omit<CommuneParametres, "commune_id"> = {
   nb_devis_exige: 3,
   seuil_devis_exige_ht: 5000,
   taux_fctva: TAUX_FCTVA_COURANT,
-  taux_fctva_prioritaire: TAUX_FCTVA_PRIORITAIRE,
+  taux_fctva_bonifie: TAUX_FCTVA_BONIFIE,
   code_insee: null,
   taux_inflation: 2,
   taux_actualisation: 4,
@@ -100,7 +100,7 @@ export function validateParametresPatch(body: Record<string, unknown>, current: 
     else updates.seuil_devis_exige_ht = seuilDevis;
   }
 
-  for (const key of ["taux_fctva", "taux_fctva_prioritaire", "taux_inflation", "taux_actualisation"] as const) {
+  for (const key of ["taux_fctva", "taux_fctva_bonifie", "taux_inflation", "taux_actualisation"] as const) {
     const v = toNumber(body[key]);
     if (v === undefined) continue;
     if (v === null || Number.isNaN(v) || v < 0 || v > 100) errors[key] = "Un pourcentage entre 0 et 100.";

@@ -433,7 +433,7 @@ export async function getCommuneSettings(communeId: string): Promise<CommunePara
     nb_devis_exige: num(row.nb_devis_exige, DEFAULT_PARAMETRES.nb_devis_exige),
     seuil_devis_exige_ht: num(row.seuil_devis_exige_ht, DEFAULT_PARAMETRES.seuil_devis_exige_ht),
     taux_fctva: num(row.taux_fctva, DEFAULT_PARAMETRES.taux_fctva),
-    taux_fctva_prioritaire: num(row.taux_fctva_prioritaire, DEFAULT_PARAMETRES.taux_fctva_prioritaire),
+    taux_fctva_bonifie: num(row.taux_fctva_bonifie, DEFAULT_PARAMETRES.taux_fctva_bonifie),
     taux_inflation: num(row.taux_inflation, DEFAULT_PARAMETRES.taux_inflation),
     taux_actualisation: num(row.taux_actualisation, DEFAULT_PARAMETRES.taux_actualisation),
     copie_emails: Array.isArray(row.copie_emails) ? row.copie_emails : [],

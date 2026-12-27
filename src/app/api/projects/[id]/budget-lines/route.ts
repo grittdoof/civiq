@@ -49,8 +49,6 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       ...parsed.value,
       base: invest ? "ht" : "ttc",
       section: invest ? "investissement" : "fonctionnement",
-      // Le taux bonifié ne concerne que l'investissement (miroir de project_financement).
-      fctva_prioritaire: invest && parsed.value.fctva_prioritaire === true,
       created_by: access.userId,
     })
     .select("*")

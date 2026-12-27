@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import {
-  BUDGET_ETAT_META, TAUX_FCTVA_PRIORITAIRE, totauxBudget, versHt, versTtc,
+  BUDGET_ETAT_META, totauxBudget, versHt, versTtc,
   type BudgetEtat, type LigneBudget,
 } from "@/lib/projects/financement";
 import { CATEGORIE_LABELS, CATEGORIES_DEPENSE, CATEGORIES_RECETTE } from "@/lib/projects/money-validation";
@@ -36,8 +36,6 @@ interface Props {
 }
 
 const TVA_OPTIONS = [20, 10, 5.5, 0];
-const TAUX_PRIO = String(TAUX_FCTVA_PRIORITAIRE).replace(".", ",");
-const PRIO_AIDE = `Voirie, rénovation de bâtiments scolaires, modernisation des Sdis, dépenses « vertes » : FCTVA au taux bonifié (${TAUX_PRIO} %). Les autres dépenses sont au taux de droit commun.`;
 
 export default function BudgetEditor({ projectId, mode, initial, canEdit }: Props) {
   const router = useRouter();
@@ -88,7 +86,6 @@ export default function BudgetEditor({ projectId, mode, initial, canEdit }: Prop
                       {r.categorie ? CATEGORIE_LABELS[r.categorie] ?? r.categorie : "Sans catégorie"}
                       {r.chapitre_m57 ? ` · chapitre ${r.chapitre_m57}` : ""}
                       {r.operation ? ` · opération ${r.operation}` : ""}
-                      {base === "ht" && r.sens === "depense" && r.fctva_prioritaire ? " · FCTVA bonifié" : ""}
                     </p>
                   </div>
                   <div className="pj-budget-amounts">
@@ -111,12 +108,6 @@ export default function BudgetEditor({ projectId, mode, initial, canEdit }: Prop
                         }}>
                         {(Object.keys(BUDGET_ETAT_META) as BudgetEtat[]).map((k) => <option key={k} value={k}>{BUDGET_ETAT_META[k].label}</option>)}
                       </select>
-                      {base === "ht" && r.sens === "depense" && (
-                        <label className="pj-wiz-check" title={PRIO_AIDE}>
-                          <input type="checkbox" checked={r.fctva_prioritaire === true} onChange={(e) => void patch(r, { fctva_prioritaire: e.target.checked })} />
-                          Dépense prioritaire (FCTVA bonifié)
-                        </label>
-                      )}
                       {r.etat !== "previsionnel" && (
                         <>
                           <label className="pj-sr-only" htmlFor={`reel-${r.id}`}>Montant {r.etat === "engage" ? "engagé" : "payé"} ({suffix})</label>
@@ -199,7 +190,6 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
   const [tva, setTva] = useState(20);
   const [etat, setEtat] = useState<BudgetEtat>("previsionnel");
   const [chapitre, setChapitre] = useState("");
-  const [prio, setPrio] = useState(false);
   const [busy, setBusy] = useState(false);
   const cats = sens === "depense" ? CATEGORIES_DEPENSE : CATEGORIES_RECETTE;
   const suffix = base === "ht" ? "HT" : "TTC";
@@ -213,7 +203,6 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
       sens, libelle, categorie: categorie || null, taux_tva: tva, etat,
       ...(etat === "previsionnel" ? { montant_prevu: montant } : { montant_prevu: montant, montant_reel: montant }),
       chapitre_m57: chapitre || null,
-      fctva_prioritaire: base === "ht" && sens === "depense" && prio,
     };
     const res = await fetch(`/api/projects/${projectId}/budget-lines`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -222,7 +211,7 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
     setBusy(false);
     if (!res.ok || !json.budget_line) { onError(json.error ?? "La ligne n'a pas été ajoutée."); return; }
     onAdded(json.budget_line as BudgetRow);
-    setLibelle(""); setMontant(""); setCategorie(""); setChapitre(""); setEtat("previsionnel"); setPrio(false);
+    setLibelle(""); setMontant(""); setCategorie(""); setChapitre(""); setEtat("previsionnel");
   }
 
   return (
@@ -253,11 +242,6 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
           {busy ? <Loader2 size={14} className="civiq-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />} Ajouter
         </button>
       </div>
-      {base === "ht" && sens === "depense" && (
-        <label className="pj-wiz-check" title={PRIO_AIDE}>
-          <input type="checkbox" checked={prio} onChange={(e) => setPrio(e.target.checked)} /> Dépense prioritaire, FCTVA au taux bonifié ({TAUX_PRIO} %) : voirie, bâtiments scolaires, Sdis, dépense verte
-        </label>
-      )}
       {base === "ht" && sens === "depense" && (
         <details className="pj-budget-more">
           <summary>Imputation comptable (facultatif)</summary>

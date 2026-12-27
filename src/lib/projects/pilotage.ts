@@ -90,7 +90,6 @@ export function alertesProjet(input: {
   devis: Array<{ montant_ht: number | null; statut: string; lot?: string | null }>;
   seuilDelegationHt: number | null;
   tauxFctva: number;
-  tauxFctvaPrioritaire: number;
   now?: Date;
 }): AlertesProjet {
   // Dossier clôturé : plus d'alerte (il n'est plus suivi au quotidien).
@@ -110,7 +109,6 @@ export function alertesProjet(input: {
       autofinancement_invest: input.projet.autofinancement_invest ?? null,
       autofinancement_fonct: input.projet.autofinancement_fonct ?? null,
       taux_fctva: input.tauxFctva,
-      taux_fctva_prioritaire: input.tauxFctvaPrioritaire,
     });
     partCommuneKo = plan.controle_part_commune_ok === false;
   }

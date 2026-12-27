@@ -1,8 +1,5 @@
--- Retour arrière de 069 : rétablit la fonction de 041 (taux unique, 16,404 %)
--- et retire les colonnes ajoutées. Les taux saisis par les communes sont
--- ramenés à 16,404 % seulement s'ils valaient le nouveau défaut (11,404 %).
-drop function if exists public.project_financement(uuid);
-
+-- Retour arrière de 069 : taux unique à 16,404 %, fonction de la migration 041.
+-- Perdu : l'indication « éligible au taux bonifié » des projets.
 create or replace function public.project_financement(p_project_id uuid)
 returns jsonb
 language plpgsql
@@ -77,9 +74,7 @@ $$;
 revoke execute on function public.project_financement(uuid) from public, anon, authenticated;
 grant execute on function public.project_financement(uuid) to service_role;
 
-
 update public.commune_settings set taux_fctva = 16.404 where taux_fctva = 11.404;
 alter table public.commune_settings alter column taux_fctva set default 16.404;
-alter table public.commune_settings drop constraint if exists commune_settings_fctva_prioritaire_check;
-alter table public.commune_settings drop column if exists taux_fctva_prioritaire;
-alter table public.project_budget_lines drop column if exists fctva_prioritaire;
+alter table public.commune_settings drop column if exists taux_fctva_bonifie;
+alter table public.projects drop column if exists fctva_bonifie;
