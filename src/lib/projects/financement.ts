@@ -62,6 +62,30 @@ export function totauxBudget(lignes: LigneBudget[], cible: BudgetBase): TotauxBu
   return { prevu: r2(prevu), engage: r2(engage), mandate: r2(mandate), recettes: r2(recettes), solde: r2(recettes - depenses) };
 }
 
+export interface RepartitionImprevus {
+  /** Dépenses prévues au départ. */
+  depart: number;
+  /** Dépenses non prévues au départ (aléas, lots ajoutés). */
+  imprevu: number;
+  total: number;
+  /** Hausse par rapport au départ, en %. null sans budget de départ. */
+  hausse_pct: number | null;
+}
+
+/** Part des dépenses non prévues au départ, sur les montants prévus. */
+export function repartitionImprevus(lignes: Array<LigneBudget & { imprevu?: boolean }>, cible: BudgetBase): RepartitionImprevus {
+  const depenses = lignes.filter((l) => l.sens === "depense");
+  const total = totauxBudget(depenses, cible).prevu;
+  const imprevu = totauxBudget(depenses.filter((l) => l.imprevu), cible).prevu;
+  const depart = r2(total - imprevu);
+  return { depart, imprevu, total, hausse_pct: depart > 0 ? r2((100 * imprevu) / depart) : null };
+}
+
+/** Lignes prises en compte quand certaines sont masquées à l'écran (simulation). */
+export function lignesAffichees<T extends { id: string }>(lignes: T[], masquees: ReadonlySet<string>): T[] {
+  return masquees.size === 0 ? lignes : lignes.filter((l) => !masquees.has(l.id));
+}
+
 export interface Subvention {
   statut: "a_demander" | "demandee" | "ar_recu" | "accordee" | "refusee" | "soldee";
   montant_demande: number | null;

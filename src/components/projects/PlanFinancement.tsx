@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { calculerPlan, type LigneBudget, type PlanFinancement as Plan, type Subvention } from "@/lib/projects/financement";
+import { calculerPlan, lignesAffichees, type LigneBudget, type PlanFinancement as Plan, type Subvention } from "@/lib/projects/financement";
 import { formatEuros } from "@/lib/projects/cost-calc";
 import FieldHelp from "./FieldHelp";
 import LearnMore from "./LearnMore";
@@ -19,7 +19,7 @@ import LearnMore from "./LearnMore";
 interface Props {
   projectId: string;
   serverPlan: Plan | null;
-  lignes: LigneBudget[];
+  lignes: Array<LigneBudget & { id: string }>;
   subventions: Subvention[];
   initial: {
     emprunt_prevu: number | null;
@@ -31,6 +31,8 @@ interface Props {
   };
   tauxFctva: number;
   canEdit: boolean;
+  /** Dépenses masquées dans le budget : le plan est calculé sans elles, à côté du plan complet. */
+  masquees: ReadonlySet<string>;
 }
 
 const pct = (n: number | null) => `${(n ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
@@ -40,7 +42,7 @@ const num = (s: string) => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 
-export default function PlanFinancement({ projectId, serverPlan, lignes, subventions, initial, tauxFctva, canEdit }: Props) {
+export default function PlanFinancement({ projectId, serverPlan, lignes, subventions, initial, tauxFctva, canEdit, masquees }: Props) {
   const router = useRouter();
   const [emprunt, setEmprunt] = useState(initial.emprunt_prevu?.toString() ?? "");
   const [afi, setAfi] = useState(initial.autofinancement_invest?.toString() ?? "");
@@ -49,14 +51,18 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const live = useMemo(
-    () => calculerPlan({
-      type: "investissement", lignes, subventions,
+  const [live, simule] = useMemo(() => {
+    const calcul = (l: LigneBudget[]) => calculerPlan({
+      type: "investissement", lignes: l, subventions,
       emprunt: num(emprunt), autofinancement_invest: num(afi), autofinancement_fonct: num(aff), taux_fctva: tauxFctva,
-    }),
-    [lignes, subventions, emprunt, afi, aff, tauxFctva],
-  );
-  const plan = dirty || !serverPlan ? live : serverPlan;
+    });
+    const visibles = lignesAffichees(lignes, masquees);
+    return [calcul(lignes), visibles.length < lignes.length ? calcul(visibles) : null];
+  }, [lignes, masquees, subventions, emprunt, afi, aff, tauxFctva]);
+  const complet = dirty || !serverPlan ? live : serverPlan;
+  // Simulation : les contrôles et la première colonne portent sur les dépenses affichées.
+  const plan = simule ?? complet;
+  const reste = (n: number) => `${formatEuros(n)}${n > 0 ? " — à trouver" : n < 0 ? " — plan excédentaire" : " — plan équilibré"}`;
 
   async function save(fields: Record<string, unknown>) {
     setError(null);
@@ -92,6 +98,7 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
     <section className="pj-plan" aria-labelledby="plan-titre">
       <h2 id="plan-titre" className="pj-section-title">Plan de financement</h2>
       {error && <p className="pj-modal-error" role="alert">{error}</p>}
+      {simule && <p className="pj-wiz-note"><strong>Simulation</strong> : plan calculé sans les dépenses masquées dans le budget.</p>}
 
       <div className="pj-plan-controles">
         <div className="pj-plan-controle">
@@ -119,23 +126,29 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
         </p>
       </LearnMore>
 
-      <table className="pj-table pj-plan-table">
+      <table className={`pj-table pj-plan-table${simule ? " is-compare" : ""}`}>
         <caption className="pj-sr-only">Plan de financement du projet</caption>
+        {simule && (
+          <thead>
+            <tr><td /><th scope="col">Sans les dépenses masquées</th><th scope="col">Avec toutes les dépenses</th></tr>
+          </thead>
+        )}
         <tbody>
-          <tr><th scope="row">Coût total hors taxes (HT)</th><td>{formatEuros(plan.cout_total_ht)}</td></tr>
-          <tr><th scope="row">Coût total toutes taxes comprises (TTC)</th><td>{formatEuros(plan.cout_total_ttc)}</td></tr>
-          <tr><th scope="row">Subventions demandées</th><td>{formatEuros(plan.subventions_sollicitees)}</td></tr>
-          <tr><th scope="row">Subventions accordées</th><td>{formatEuros(plan.subventions_accordees)}</td></tr>
-          <tr><th scope="row">Emprunt à prévoir</th><td>{formatEuros(plan.emprunt)}</td></tr>
+          <tr><th scope="row">Coût total hors taxes (HT)</th><td>{formatEuros(plan.cout_total_ht)}</td>{simule && <td>{formatEuros(complet.cout_total_ht)}</td>}</tr>
+          <tr><th scope="row">Coût total toutes taxes comprises (TTC)</th><td>{formatEuros(plan.cout_total_ttc)}</td>{simule && <td>{formatEuros(complet.cout_total_ttc)}</td>}</tr>
+          <tr><th scope="row">Subventions demandées</th><td>{formatEuros(plan.subventions_sollicitees)}</td>{simule && <td>{formatEuros(complet.subventions_sollicitees)}</td>}</tr>
+          <tr><th scope="row">Subventions accordées</th><td>{formatEuros(plan.subventions_accordees)}</td>{simule && <td>{formatEuros(complet.subventions_accordees)}</td>}</tr>
+          <tr><th scope="row">Emprunt à prévoir</th><td>{formatEuros(plan.emprunt)}</td>{simule && <td>{formatEuros(complet.emprunt)}</td>}</tr>
           <tr>
             <th scope="row">Récupération de la TVA (FCTVA)<span className="pj-table-sub"> — {String(plan.taux_fctva).replace(".", ",")} % du TTC</span></th>
-            <td>{formatEuros(plan.fctva)}</td>
+            <td>{formatEuros(plan.fctva)}</td>{simule && <td>{formatEuros(complet.fctva)}</td>}
           </tr>
-          <tr><th scope="row">Part payée par la commune — investissement</th><td>{formatEuros(plan.autofinancement_invest)}</td></tr>
-          <tr><th scope="row">Part payée par la commune — fonctionnement</th><td>{formatEuros(plan.autofinancement_fonct)}</td></tr>
+          <tr><th scope="row">Part payée par la commune — investissement</th><td>{formatEuros(plan.autofinancement_invest)}</td>{simule && <td>{formatEuros(complet.autofinancement_invest)}</td>}</tr>
+          <tr><th scope="row">Part payée par la commune — fonctionnement</th><td>{formatEuros(plan.autofinancement_fonct)}</td>{simule && <td>{formatEuros(complet.autofinancement_fonct)}</td>}</tr>
           <tr className={plan.reste_a_financer > 0 ? "pj-plan-reste-ko" : "pj-plan-reste-ok"}>
             <th scope="row">Reste à financer</th>
-            <td>{formatEuros(plan.reste_a_financer)}{plan.reste_a_financer > 0 ? " — à trouver" : plan.reste_a_financer < 0 ? " — plan excédentaire" : " — plan équilibré"}</td>
+            <td>{reste(plan.reste_a_financer)}</td>
+            {simule && <td className="pj-plan-complet">{reste(complet.reste_a_financer)}</td>}
           </tr>
         </tbody>
       </table>

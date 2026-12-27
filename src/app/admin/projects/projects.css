@@ -2631,6 +2631,23 @@ a.pj-commission-badge:hover {
 .pj-budget-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
 .pj-budget-more[open] { display: flex; flex-direction: column; gap: 8px; }
 
+/* Lignes masquées (simulation) et dépenses non prévues au départ */
+.pj-budget-oeil { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--accent); cursor: pointer; }
+.pj-budget-oeil:hover { background: var(--accent-light); }
+.pj-budget-oeil[aria-pressed="true"] { color: var(--fg-muted); background: var(--bg); }
+.pj-budget-item.is-masquee { border-style: dashed; background: var(--bg); }
+.pj-budget-item.is-masquee .pj-budget-libelle, .pj-budget-item.is-masquee .pj-budget-amount { color: var(--fg-muted); text-decoration: line-through; }
+.pj-budget-imprevu { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 3px 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; }
+button.pj-budget-imprevu { cursor: pointer; }
+button.pj-budget-imprevu:not(.is-on):hover { color: var(--accent); text-decoration: underline; }
+.pj-budget-imprevu.is-on { padding: 3px 10px; border: 1px solid var(--warning); border-radius: 999px; background: var(--warning-light); color: var(--fg); }
+.pj-budget-aleas, .pj-budget-simulation { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-radius: var(--radius); padding: 10px 12px; }
+.pj-budget-aleas p, .pj-budget-simulation p { margin: 0; flex: 1 1 260px; line-height: 1.5; }
+.pj-budget-aleas { border: 1px solid var(--border); }
+.pj-budget-simulation { background: var(--accent-light); border-left: 4px solid var(--accent); }
+.pj-plan-table.is-compare thead th { text-align: right; }
+.pj-plan-table.is-compare tbody td:last-child { color: var(--fg-muted); font-weight: 600; }
+
 .pj-devis-consultation { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .pj-devis-table tr.is-retenu td { background: var(--success-light); }
 .pj-devis-moins-cher { font-size: 12px; font-weight: 600; color: var(--success); }
@@ -2663,6 +2680,7 @@ a.pj-commission-badge:hover {
   .pj-devis-table td[data-label]::before { content: attr(data-label); font-weight: 600; color: var(--fg-muted); font-size: 13px; }
   .pj-budget-amounts { align-items: flex-start; }
   .pj-plan-table td { white-space: normal; }
+  .pj-plan-table.is-compare th, .pj-plan-table.is-compare td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
 }
 
 /* ═══════════════════════════════════════════════════════════════

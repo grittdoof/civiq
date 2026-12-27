@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { evaluerAlertesMarches, montantReferenceMarche, seuilApplicable, type Seuil } from "@/lib/projects/marches";
-import { calculerPlan, consommationBudget, subventionSansAr, totauxBudget, versHt, versTtc, type LigneBudget } from "@/lib/projects/financement";
+import { calculerPlan, consommationBudget, lignesAffichees, repartitionImprevus, subventionSansAr, totauxBudget, versHt, versTtc, type LigneBudget } from "@/lib/projects/financement";
 
 // Seed du brief §2.7 (identique à la migration 041).
 const SEUILS: Seuil[] = [
@@ -114,6 +114,31 @@ describe("budget et plan de financement", () => {
     expect(plan.controle_part_commune_ok).toBe(false);
     expect(plan.part_commune_manquante).toBe(5000);
     expect(plan.fctva).toBe(19684.8);
+  });
+  it("dépense non prévue au départ : budget de départ, hausse, et plan avec / sans la ligne", () => {
+    const lignes = [
+      { ...l({ montant_prevu: 100000, etat: "engage", montant_reel: 100000 }), id: "lot3", imprevu: false },
+      { ...l({ montant_prevu: 20000 }), id: "lot3bis", imprevu: true },
+      { ...l({ sens: "recette", montant_prevu: 500 }), id: "don", imprevu: false },
+    ];
+    expect(repartitionImprevus(lignes, "ht")).toEqual({ depart: 100000, imprevu: 20000, total: 120000, hausse_pct: 20 });
+    expect(repartitionImprevus([lignes[1]], "ht").hausse_pct).toBeNull();
+
+    const plan = (masquees: string[]) => calculerPlan({
+      type: "investissement", lignes: lignesAffichees(lignes, new Set(masquees)),
+      subventions: [{ statut: "accordee", montant_demande: 81000, montant_obtenu: 81000 }],
+      emprunt: 0, autofinancement_invest: 0, autofinancement_fonct: 0, taux_fctva: 0,
+    });
+    expect(plan([]).cout_total_ht).toBe(120000);
+    expect(plan([]).controle_aides_ok).toBe(true);
+    expect(plan(["lot3bis"]).cout_total_ht).toBe(100000);
+    expect(plan(["lot3bis"]).reste_a_financer).toBe(39000);
+    // Sans le lot ajouté, les aides dépassent 80 % : la simulation doit le montrer.
+    expect(plan(["lot3bis"]).controle_aides_ok).toBe(false);
+  });
+  it("repère « non prévu » : booléen exigé", () => {
+    expect(parseBudgetLine({ imprevu: true }, false)).toEqual({ ok: true, value: { imprevu: true } });
+    expect(parseBudgetLine({ imprevu: "oui" }, false).ok).toBe(false);
   });
   it("événement : ni FCTVA, ni contrôles sans budget", () => {
     const plan = calculerPlan({ type: "evenementiel", lignes: [], subventions: [], emprunt: null, autofinancement_invest: null, autofinancement_fonct: null, taux_fctva: 16.404 });
