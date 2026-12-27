@@ -2,7 +2,7 @@
 // confidentiels est appliquée par getProject().
 import { createServiceClient } from "@/lib/supabase-server";
 import { construireFiche, type FicheData, type VarianteFiche } from "./fiche";
-import type { LigneBudget, Subvention } from "./financement";
+import { tauxFctvaProjet, type LigneBudget, type Subvention } from "./financement";
 import type { EtapePilotage } from "./pilotage";
 import { getCommuneSettings, getProject } from "./queries";
 import type { TypeProjetCode } from "./types";
@@ -41,6 +41,7 @@ export async function chargerFiche(communeId: string, projectId: string, variant
     emprunt_prevu?: number | null;
     autofinancement_invest?: number | null;
     autofinancement_fonct?: number | null;
+    fctva_bonifie?: boolean;
   };
   const commission = detail.commissions.find((c) => c.id === ext.commission_pilote_id) ?? detail.commissions[0] ?? null;
   return construireFiche({
@@ -66,6 +67,6 @@ export async function chargerFiche(communeId: string, projectId: string, variant
     subventions: detail.financings as unknown as Array<Subvention & { financeur: string; dispositif?: string | null }>,
     deliberations: (delibs ?? []) as Array<{ numero: string | null; date_seance: string | null; objet: string | null }>,
     documents: detail.documents as unknown as Array<{ nom: string; note_interne?: boolean | null }>,
-    tauxFctva: settings.taux_fctva,
+    tauxFctva: tauxFctvaProjet(ext.fctva_bonifie, settings),
   });
 }

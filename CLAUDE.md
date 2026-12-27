@@ -1407,3 +1407,26 @@ Depuis l'accueil public, un compte **déjà connecté** clique « Connexion » (
 
 ### Point d'attention
 - **Ne jamais pointer un `<Link>` / `router.push` vers une page qui redirige** (`/admin`, `/admin/accueil`, pages d'authentification pour un connecté) : utiliser `<a>` ou `window.location`, ou viser directement la destination finale.
+
+## Session 39 — FCTVA : réforme 2027 et taux bonifié par projet (2026-12-27)
+
+### Prompt de départ
+> « Mets à jour le module incluant le FCTVA avec cette évolution réglementaire » (article Maire-info du 18/12/2026), puis « le taux de droit commun s'applique et une option permet un taux bonifié selon le type de projet, avec une annotation simple ».
+
+### Règle (art. 107 du texte adopté le 18/12/2026, art. L.1615-6 CGCT)
+- **11,404 %** : droit commun. **16,404 %** : transition écologique, aménagement de la voirie, certaines dépenses des bâtiments scolaires et des SDIS, sur des **comptes fixés par arrêté** (non paru au 27/12/2026). 5,6 % : informatique en nuage (inchangé, non géré).
+- Attributions **versées** à compter du 01/01/2027 : dépenses 2025 et 2026 comprises.
+- Les « 25 % » de l'article portent sur l'enveloppe nationale (environ 2 Md€ sur 8), pas sur le taux.
+- Sources : Landot Avocats (21/12/2026), Maires de France (21/12/2026). Les articles antérieurs décrivent le projet initial, sans écoles ni SDIS.
+
+### Livrés
+- **Migration 069** (**appliquée en prod le 2026-12-27**, avant la fusion et avant la promulgation, à la demande de l'utilisateur ; essayée avant dans un Postgres embarqué) : `commune_settings.taux_fctva` 11,404 par défaut (les communes à 16,404 sont alignées une seule fois), `taux_fctva_bonifie` 16,404, `projects.fctva_bonifie` (faux par défaut), `project_financement()`.
+- `tauxFctvaProjet()` (`financement.ts`) : taux du projet, utilisé par le plan, la fiche et le portefeuille.
+- Plan de financement : case « Éligible au taux bonifié du FCTVA » + annotation `FctvaBonifieAide` (oui / non en principe). Taux modifiables dans les paramètres de la commune.
+- Tests : `fctva-reforme.test.ts` (6) → 436 ✓.
+
+### Points d'attention
+- Au 27/12/2026 la loi est devant le Conseil constitutionnel : si l'article 107 était censuré, jouer `supabase/rollback/069_fctva_reforme_2027_down.sql`.
+- **À la parution de l'arrêté** : compléter `FctvaBonifieAide.tsx`.
+- Un seul taux par projet : un projet mixte (voirie + mairie) est à scinder ou à laisser au droit commun.
+- Toute évolution du calcul se fait des deux côtés : `project_financement()` (SQL) et `financement.ts` (TS).

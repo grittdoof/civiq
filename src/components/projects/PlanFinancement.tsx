@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { calculerPlan, type LigneBudget, type PlanFinancement as Plan, type Subvention } from "@/lib/projects/financement";
+import { calculerPlan, tauxFctvaProjet, type LigneBudget, type PlanFinancement as Plan, type Subvention } from "@/lib/projects/financement";
 import { formatEuros } from "@/lib/projects/cost-calc";
 import FieldHelp from "./FieldHelp";
 import LearnMore from "./LearnMore";
+import FctvaBonifieAide from "./FctvaBonifieAide";
 
 // ═══════════════════════════════════════════════════════════════
 // Plan de financement (brief §2.8) — investissement uniquement.
@@ -25,13 +26,17 @@ interface Props {
     emprunt_prevu: number | null;
     autofinancement_invest: number | null;
     autofinancement_fonct: number | null;
+    fctva_bonifie: boolean;
     autofinancement_assume: boolean;
     autofinancement_assume_par_nom: string | null;
     autofinancement_assume_le: string | null;
   };
-  tauxFctva: number;
+  /** Taux de la commune : droit commun et bonifié. */
+  tauxFctva: { taux_fctva: number; taux_fctva_bonifie: number };
   canEdit: boolean;
 }
+
+const tauxTexte = (n: number) => `${String(n).replace(".", ",")}\u00a0%`;
 
 const pct = (n: number | null) => `${(n ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
 
@@ -46,26 +51,37 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
   const [afi, setAfi] = useState(initial.autofinancement_invest?.toString() ?? "");
   const [aff, setAff] = useState(initial.autofinancement_fonct?.toString() ?? "");
   const [assume, setAssume] = useState(initial.autofinancement_assume);
+  const [bonifie, setBonifie] = useState(initial.fctva_bonifie);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const taux = tauxFctvaProjet(bonifie, tauxFctva);
   const live = useMemo(
     () => calculerPlan({
       type: "investissement", lignes, subventions,
-      emprunt: num(emprunt), autofinancement_invest: num(afi), autofinancement_fonct: num(aff), taux_fctva: tauxFctva,
+      emprunt: num(emprunt), autofinancement_invest: num(afi), autofinancement_fonct: num(aff), taux_fctva: taux,
     }),
-    [lignes, subventions, emprunt, afi, aff, tauxFctva],
+    [lignes, subventions, emprunt, afi, aff, taux],
   );
   const plan = dirty || !serverPlan ? live : serverPlan;
 
-  async function save(fields: Record<string, unknown>) {
+  // Le calcul local reste affiché jusqu'à l'arrivée du plan recalculé par le serveur.
+  useEffect(() => { setDirty(false); }, [serverPlan]);
+
+  async function save(fields: Record<string, unknown>): Promise<boolean> {
     setError(null);
     const res = await fetch(`/api/projects/${projectId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fields),
     });
-    if (!res.ok) { const j = await res.json().catch(() => ({})); setError(j.error ?? "L'enregistrement a échoué."); return; }
-    setDirty(false);
+    if (!res.ok) { const j = await res.json().catch(() => ({})); setError(j.error ?? "L'enregistrement a échoué."); return false; }
     router.refresh();
+    return true;
+  }
+
+  async function changerBonifie(on: boolean) {
+    setBonifie(on);
+    setDirty(true);
+    if (!(await save({ fctva_bonifie: on }))) setBonifie(!on);
   }
 
   const input = (id: string, label: string, value: string, setter: (v: string) => void, key: string, hint?: string) => (
@@ -128,7 +144,7 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
           <tr><th scope="row">Subventions accordées</th><td>{formatEuros(plan.subventions_accordees)}</td></tr>
           <tr><th scope="row">Emprunt à prévoir</th><td>{formatEuros(plan.emprunt)}</td></tr>
           <tr>
-            <th scope="row">Récupération de la TVA (FCTVA)<span className="pj-table-sub"> — {String(plan.taux_fctva).replace(".", ",")} % du TTC</span></th>
+            <th scope="row">Récupération de la TVA (FCTVA)<span className="pj-table-sub"> — {tauxTexte(plan.taux_fctva)} du TTC</span></th>
             <td>{formatEuros(plan.fctva)}</td>
           </tr>
           <tr><th scope="row">Part payée par la commune — investissement</th><td>{formatEuros(plan.autofinancement_invest)}</td></tr>
@@ -145,6 +161,16 @@ export default function PlanFinancement({ projectId, serverPlan, lignes, subvent
           après la dépense : c&apos;est une recette, mais elle arrive tard.
         </p>
       </FieldHelp>
+
+      <div className="pj-plan-assume">
+        <label className="pj-wiz-check">
+          <input type="checkbox" checked={bonifie} disabled={!canEdit} onChange={(e) => void changerBonifie(e.target.checked)} />
+          <span>
+            Éligible au taux bonifié du FCTVA ({tauxTexte(tauxFctva.taux_fctva_bonifie)} au lieu de {tauxTexte(tauxFctva.taux_fctva)})
+          </span>
+        </label>
+        <FctvaBonifieAide />
+      </div>
 
       <div className="pj-params-grid">
         {input("pf-emprunt", "Emprunt à prévoir", emprunt, setEmprunt, "emprunt_prevu")}

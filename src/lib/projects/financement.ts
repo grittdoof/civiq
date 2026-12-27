@@ -15,6 +15,20 @@ export const BUDGET_ETAT_META: Record<BudgetEtat, { label: string; aide: string 
   mandate: { label: "Payé", aide: "La facture est payée (mandatée par la commune)." },
 };
 
+// ─── FCTVA (réforme de la loi de finances pour 2027, migration 069) ───
+/** Taux de droit commun, en % du TTC (16,404 % avant la réforme). */
+export const TAUX_FCTVA_COURANT = 11.404;
+/** Taux bonifié : projets déclarés éligibles (projects.fctva_bonifie). */
+export const TAUX_FCTVA_BONIFIE = 16.404;
+
+/** Taux applicable à un projet : droit commun, sauf projet déclaré éligible. */
+export function tauxFctvaProjet(
+  bonifie: boolean | null | undefined,
+  taux: { taux_fctva: number; taux_fctva_bonifie: number },
+): number {
+  return bonifie === true ? taux.taux_fctva_bonifie : taux.taux_fctva;
+}
+
 export interface LigneBudget {
   sens: "depense" | "recette";
   base: BudgetBase;

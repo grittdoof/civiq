@@ -75,6 +75,8 @@ interface PatchBody {
   autofinancement_invest?: number | string | null;
   autofinancement_fonct?: number | string | null;
   autofinancement_assume?: boolean;
+  /** Éligible au taux bonifié du FCTVA (migration 069). */
+  fctva_bonifie?: boolean;
   date_consultation?: string | null;
   categorie_achat?: "travaux" | "fournitures_services";
   phase_not_applicable?: Record<string, string>;
@@ -205,6 +207,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     if (m === undefined || Number.isNaN(m)) return NextResponse.json({ error: "Montant invalide" }, { status: 400 });
     updates[key] = m;
   }
+  if (typeof body.fctva_bonifie === "boolean") updates.fctva_bonifie = body.fctva_bonifie;
   if (typeof body.autofinancement_assume === "boolean") {
     // Qui a coché, et quand : c'est ce qui lève le verrou du démarrage des travaux.
     Object.assign(updates, {

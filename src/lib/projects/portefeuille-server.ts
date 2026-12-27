@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { createServiceClient } from "@/lib/supabase-server";
-import type { LigneBudget } from "./financement";
+import { tauxFctvaProjet, type LigneBudget } from "./financement";
 import { getCommuneSettings, listProjects, type ProjectListItem } from "./queries";
 import {
   alertesProjet,
@@ -95,6 +95,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
     };
   });
 
+  const bonifies = new Set(items.filter((p) => (p as { fctva_bonifie?: boolean }).fctva_bonifie).map((p) => p.id));
   const now = new Date();
   const statuts = new Map<string, StatutProjet>();
   const alertes = new Map<string, AlertesProjet>();
@@ -108,7 +109,7 @@ export async function chargerPortefeuille(communeId: string): Promise<Portefeuil
       subventions: subventionsParProjet.get(p.id) ?? [],
       devis: devisParProjet.get(p.id) ?? [],
       seuilDelegationHt: settings.seuil_delegation_maire_ht,
-      tauxFctva: settings.taux_fctva,
+      tauxFctva: tauxFctvaProjet(bonifies.has(p.id), settings),
       now,
     }));
   }

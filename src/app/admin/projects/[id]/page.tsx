@@ -153,6 +153,7 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
     autofinancement_assume?: boolean;
     autofinancement_assume_par?: string | null;
     autofinancement_assume_le?: string | null;
+    fctva_bonifie?: boolean;
   };
   const baseBudget = type === "investissement" ? "ht" : "ttc";
   const totaux = totauxBudget(budgetRows, baseBudget);
@@ -434,12 +435,13 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
                 serverPlan={serverPlan}
                 lignes={budgetRows}
                 subventions={subventions}
-                tauxFctva={settings.taux_fctva}
+                tauxFctva={{ taux_fctva: settings.taux_fctva, taux_fctva_bonifie: settings.taux_fctva_bonifie }}
                 canEdit={canEdit && !fige}
                 initial={{
                   emprunt_prevu: extC.emprunt_prevu ?? null,
                   autofinancement_invest: extC.autofinancement_invest ?? null,
                   autofinancement_fonct: extC.autofinancement_fonct ?? null,
+                  fctva_bonifie: !!extC.fctva_bonifie,
                   autofinancement_assume: !!extC.autofinancement_assume,
                   autofinancement_assume_par_nom: assumePar,
                   autofinancement_assume_le: extC.autofinancement_assume_le ?? null,
