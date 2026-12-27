@@ -1420,13 +1420,13 @@ Depuis l'accueil public, un compte **déjà connecté** clique « Connexion » (
 - Sources : Landot Avocats (21/12/2026), Maires de France (21/12/2026). Les articles antérieurs décrivent le projet initial, sans écoles ni SDIS.
 
 ### Livrés
-- **Migration 069** (NON appliquée en prod ; exécutée dans un Postgres embarqué : calcul, rejeu, retour arrière) : `commune_settings.taux_fctva` 11,404 par défaut (les communes à 16,404 sont alignées une seule fois), `taux_fctva_bonifie` 16,404, `projects.fctva_bonifie` (faux par défaut), `project_financement()`.
+- **Migration 069** (**appliquée en prod le 2026-12-27**, avant la fusion et avant la promulgation, à la demande de l'utilisateur ; essayée avant dans un Postgres embarqué) : `commune_settings.taux_fctva` 11,404 par défaut (les communes à 16,404 sont alignées une seule fois), `taux_fctva_bonifie` 16,404, `projects.fctva_bonifie` (faux par défaut), `project_financement()`.
 - `tauxFctvaProjet()` (`financement.ts`) : taux du projet, utilisé par le plan, la fiche et le portefeuille.
 - Plan de financement : case « Éligible au taux bonifié du FCTVA » + annotation `FctvaBonifieAide` (oui / non en principe). Taux modifiables dans les paramètres de la commune.
 - Tests : `fctva-reforme.test.ts` (6) → 436 ✓.
 
 ### Points d'attention
-- **Appliquer 069 AVANT de déployer** (la case écrit `projects.fctva_bonifie`), et après promulgation : au 27/12/2026 la loi est devant le Conseil constitutionnel.
+- Au 27/12/2026 la loi est devant le Conseil constitutionnel : si l'article 107 était censuré, jouer `supabase/rollback/069_fctva_reforme_2027_down.sql`.
 - **À la parution de l'arrêté** : compléter `FctvaBonifieAide.tsx`.
 - Un seul taux par projet : un projet mixte (voirie + mairie) est à scinder ou à laisser au droit commun.
 - Toute évolution du calcul se fait des deux côtés : `project_financement()` (SQL) et `financement.ts` (TS).
