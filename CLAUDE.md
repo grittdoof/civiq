@@ -1407,3 +1407,17 @@ Depuis l'accueil public, un compte **déjà connecté** clique « Connexion » (
 
 ### Point d'attention
 - **Ne jamais pointer un `<Link>` / `router.push` vers une page qui redirige** (`/admin`, `/admin/accueil`, pages d'authentification pour un connecté) : utiliser `<a>` ou `window.location`, ou viser directement la destination finale.
+
+## Session 39 — Budget : dépenses masquables et « non prévu au départ » (2026-12-27)
+
+### Prompt de départ
+> « Dans l'onglet Budget, masquer / afficher certaines dépenses, ce qui change le plan de financement en direct. Ex. clocher de l'église : lot 3 bis non prévu, avoir les coûts avec et sans. Anticiper les aléas de chantier, voir ce qui était prévu et ce qui ne l'était pas. »
+
+### Livrés
+- **Migration 069** (additive, **appliquée en prod le 2026-12-27**, avant le déploiement) : `project_budget_lines.imprevu` (repère, n'exclut jamais la ligne des calculs).
+- **Masquer une ligne** (icône œil) = **simulation à l'écran, jamais enregistrée** (`BudgetEtPlan` partage les lignes masquées entre `BudgetEditor` et `PlanFinancement`) : totaux recalculés, bandeau « Simulation », plan sur deux colonnes (sans les dépenses masquées / avec toutes), contrôles 20 % / 80 % sur la simulation. Accessible aussi en lecture seule et sur les projets clôturés.
+- **« Non prévu au départ »** : case à l'ajout, « Marquer non prévu » sur chaque dépense ; ligne « Budget de départ + non prévu (+x %) = total » et bouton « Voir sans / avec le non prévu ».
+- Logique pure : `repartitionImprevus` (montants prévus), `lignesAffichees` (`financement.ts`). `npm test` → 432 ✓.
+
+### Point d'attention
+- Jauge « Budget consommé », fiche A4, PPI, statistiques et `project_financement()` comptent **toujours toutes les lignes** : ne pas y brancher le masquage.

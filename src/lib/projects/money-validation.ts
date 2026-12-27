@@ -54,6 +54,7 @@ export interface BudgetLineFields {
   montant_reel?: number | null;
   taux_tva?: number;
   etat?: "previsionnel" | "engage" | "mandate";
+  imprevu?: boolean;
   chapitre_m57?: string | null;
   operation?: string | null;
   notes?: string | null;
@@ -86,6 +87,10 @@ export function parseBudgetLine(body: Record<string, unknown>, creation: boolean
   if ("etat" in body) {
     if (!["previsionnel", "engage", "mandate"].includes(String(body.etat))) return { ok: false, error: "État inconnu." };
     f.etat = body.etat as BudgetLineFields["etat"];
+  }
+  if ("imprevu" in body) {
+    if (typeof body.imprevu !== "boolean") return { ok: false, error: "Indiquez si la dépense était prévue au départ." };
+    f.imprevu = body.imprevu;
   }
   for (const k of ["chapitre_m57", "operation", "notes"] as const) {
     const v = text(body[k], k === "notes" ? 2000 : 60);

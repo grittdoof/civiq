@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, Plus, Trash2, X } from "lucide-react";
 import {
-  BUDGET_ETAT_META, totauxBudget, versHt, versTtc,
+  BUDGET_ETAT_META, lignesAffichees, repartitionImprevus, totauxBudget, versHt, versTtc,
   type BudgetEtat, type LigneBudget,
 } from "@/lib/projects/financement";
 import { CATEGORIE_LABELS, CATEGORIES_DEPENSE, CATEGORIES_RECETTE } from "@/lib/projects/money-validation";
@@ -23,6 +23,8 @@ export interface BudgetRow extends LigneBudget {
   id: string;
   categorie: string | null;
   libelle: string;
+  /** Dépense non prévue au départ (aléa, lot ajouté). */
+  imprevu: boolean;
   chapitre_m57: string | null;
   operation: string | null;
   notes: string | null;
@@ -33,17 +35,30 @@ interface Props {
   mode: "investissement" | "evenementiel";
   initial: BudgetRow[];
   canEdit: boolean;
+  /** Lignes masquées à l'écran (simulation, jamais enregistrée). */
+  masquees: ReadonlySet<string>;
+  onMasquees: (ids: ReadonlySet<string>) => void;
 }
 
 const TVA_OPTIONS = [20, 10, 5.5, 0];
 
-export default function BudgetEditor({ projectId, mode, initial, canEdit }: Props) {
+export default function BudgetEditor({ projectId, mode, initial, canEdit, masquees, onMasquees }: Props) {
   const router = useRouter();
   const [rows, setRows] = useState<BudgetRow[]>(initial);
   const [error, setError] = useState<string | null>(null);
   const base = mode === "investissement" ? "ht" : "ttc";
   const suffix = base === "ht" ? "HT" : "TTC";
-  const totaux = totauxBudget(rows, base);
+  const totaux = totauxBudget(lignesAffichees(rows, masquees), base);
+  const cachees = rows.filter((r) => masquees.has(r.id));
+  const repartition = repartitionImprevus(rows, base);
+  const imprevues = rows.filter((r) => r.sens === "depense" && r.imprevu);
+  const imprevuesVisibles = imprevues.some((r) => !masquees.has(r.id));
+
+  function basculer(id: string) {
+    const suivant = new Set(masquees);
+    if (!suivant.delete(id)) suivant.add(id);
+    onMasquees(suivant);
+  }
 
   async function patch(r: BudgetRow, fields: Partial<BudgetRow>) {
     const before = rows;
@@ -79,7 +94,12 @@ export default function BudgetEditor({ projectId, mode, initial, canEdit }: Prop
               const prevu = r.montant_prevu === null ? null : Number(r.montant_prevu);
               const autre = prevu === null ? null : base === "ht" ? versTtc(prevu, r.base, Number(r.taux_tva)) : versHt(prevu, r.base, Number(r.taux_tva));
               return (
-                <li key={r.id} className="pj-budget-item">
+                <li key={r.id} className={`pj-budget-item${masquees.has(r.id) ? " is-masquee" : ""}`}>
+                  <button type="button" className="pj-budget-oeil" onClick={() => basculer(r.id)}
+                    aria-pressed={masquees.has(r.id)} aria-label={`Masquer « ${r.libelle} » du calcul`}
+                    title={masquees.has(r.id) ? "Remettre dans le calcul" : "Voir le budget sans cette ligne"}>
+                    {masquees.has(r.id) ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  </button>
                   <div className="pj-budget-item-main">
                     <p className="pj-budget-libelle">{r.libelle}</p>
                     <p className="pj-budget-meta">
@@ -87,6 +107,14 @@ export default function BudgetEditor({ projectId, mode, initial, canEdit }: Prop
                       {r.chapitre_m57 ? ` · chapitre ${r.chapitre_m57}` : ""}
                       {r.operation ? ` · opération ${r.operation}` : ""}
                     </p>
+                    {sens === "depense" && (canEdit ? (
+                      <button type="button" className={`pj-budget-imprevu${r.imprevu ? " is-on" : ""}`}
+                        aria-label={r.imprevu ? `« ${r.libelle} » : non prévu au départ. Retirer ce repère` : `Marquer « ${r.libelle} » comme non prévu au départ`}
+                        title={r.imprevu ? "Retirer ce repère" : undefined}
+                        onClick={() => void patch(r, { imprevu: !r.imprevu })}>
+                        {r.imprevu ? <>Non prévu au départ <X size={12} aria-hidden="true" /></> : "Marquer non prévu"}
+                      </button>
+                    ) : r.imprevu && <span className="pj-budget-imprevu is-on">Non prévu au départ</span>)}
                   </div>
                   <div className="pj-budget-amounts">
                     <span className="pj-budget-amount">
@@ -171,6 +199,38 @@ export default function BudgetEditor({ projectId, mode, initial, canEdit }: Prop
         )}
       </dl>
 
+      {imprevues.length > 0 && (
+        <div className="pj-budget-aleas">
+          <p>
+            Budget de départ : <strong>{formatEuros(repartition.depart)}</strong>
+            {" + "}non prévu : <strong>{formatEuros(repartition.imprevu)}</strong>
+            {repartition.hausse_pct !== null && ` (+${repartition.hausse_pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %)`}
+            {" = "}<strong>{formatEuros(repartition.total)} {suffix}</strong>
+          </p>
+          <button type="button" className="civiq-btn civiq-btn-outline civiq-btn-sm"
+            onClick={() => {
+              const suivant = new Set(masquees);
+              for (const r of imprevues) { if (imprevuesVisibles) suivant.add(r.id); else suivant.delete(r.id); }
+              onMasquees(suivant);
+            }}>
+            {imprevuesVisibles ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+            {imprevuesVisibles ? "Voir sans le non prévu" : "Voir avec le non prévu"}
+          </button>
+        </div>
+      )}
+
+      <div role="status">
+        {cachees.length > 0 && (
+          <div className="pj-budget-simulation">
+            <p>
+              <strong>Simulation</strong> : {cachees.length === 1 ? `calcul sans « ${cachees[0].libelle} »` : `calcul sans ${cachees.length} lignes`}.
+              {" "}Le budget du projet n&apos;est pas modifié.
+            </p>
+            <button type="button" className="civiq-btn civiq-btn-outline civiq-btn-sm" onClick={() => onMasquees(new Set())}>Tout afficher</button>
+          </div>
+        )}
+      </div>
+
       {section("depense")}
       {mode === "evenementiel" && section("recette")}
     </section>
@@ -190,6 +250,7 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
   const [tva, setTva] = useState(20);
   const [etat, setEtat] = useState<BudgetEtat>("previsionnel");
   const [chapitre, setChapitre] = useState("");
+  const [imprevu, setImprevu] = useState(false);
   const [busy, setBusy] = useState(false);
   const cats = sens === "depense" ? CATEGORIES_DEPENSE : CATEGORIES_RECETTE;
   const suffix = base === "ht" ? "HT" : "TTC";
@@ -203,6 +264,7 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
       sens, libelle, categorie: categorie || null, taux_tva: tva, etat,
       ...(etat === "previsionnel" ? { montant_prevu: montant } : { montant_prevu: montant, montant_reel: montant }),
       chapitre_m57: chapitre || null,
+      ...(sens === "depense" ? { imprevu } : {}),
     };
     const res = await fetch(`/api/projects/${projectId}/budget-lines`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -211,7 +273,7 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
     setBusy(false);
     if (!res.ok || !json.budget_line) { onError(json.error ?? "La ligne n'a pas été ajoutée."); return; }
     onAdded(json.budget_line as BudgetRow);
-    setLibelle(""); setMontant(""); setCategorie(""); setChapitre(""); setEtat("previsionnel");
+    setLibelle(""); setMontant(""); setCategorie(""); setChapitre(""); setEtat("previsionnel"); setImprevu(false);
   }
 
   return (
@@ -242,6 +304,12 @@ function AddLine({ projectId, sens, base, onAdded, onError }: {
           {busy ? <Loader2 size={14} className="civiq-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />} Ajouter
         </button>
       </div>
+      {sens === "depense" && (
+        <label className="pj-wiz-check">
+          <input type="checkbox" checked={imprevu} onChange={(e) => setImprevu(e.target.checked)} />
+          Dépense non prévue au départ
+        </label>
+      )}
       {base === "ht" && sens === "depense" && (
         <details className="pj-budget-more">
           <summary>Imputation comptable (facultatif)</summary>

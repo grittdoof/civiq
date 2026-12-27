@@ -21,9 +21,9 @@ import EtapesEditor from "@/components/projects/EtapesEditor";
 import PartiesPrenantesEditor from "@/components/projects/PartiesPrenantesEditor";
 import DocumentsEditor from "@/components/projects/DocumentsEditor";
 import DevisComparator, { type DevisRow } from "@/components/projects/DevisComparator";
-import BudgetEditor, { type BudgetRow } from "@/components/projects/BudgetEditor";
+import BudgetEtPlan from "@/components/projects/BudgetEtPlan";
+import type { BudgetRow } from "@/components/projects/BudgetEditor";
 import SubventionsEditor, { type SubventionRow } from "@/components/projects/SubventionsEditor";
-import PlanFinancement from "@/components/projects/PlanFinancement";
 import PistesFinancement from "@/components/projects/PistesFinancement";
 import RechercheAides from "@/components/projects/RechercheAides";
 import ProjectDatesEditor from "@/components/projects/ProjectDatesEditor";
@@ -106,7 +106,7 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
   const [{ data: budgetData }, { data: quotesData }, { data: seuilsData }, settings, { data: planData }, { data: financingsData }] =
     await Promise.all([
       service.from("project_budget_lines")
-        .select("id, sens, categorie, libelle, montant_prevu, montant_reel, base, taux_tva, etat, chapitre_m57, operation, notes")
+        .select("id, sens, categorie, libelle, montant_prevu, montant_reel, base, taux_tva, etat, imprevu, chapitre_m57, operation, notes")
         .is("deleted_at", null).eq("project_id", id).order("created_at"),
       service.from("project_quotes")
         .select("id, prestataire, contact_id, objet, lot, montant_ht, taux_tva, montant_ttc, date_reception, validite, statut, document_id, notes")
@@ -421,32 +421,30 @@ export default async function ProjectLifePage({ params, searchParams }: PageProp
         )}
 
         {current === "budget" && (
-          <>
-            <BudgetEditor
-              projectId={id}
-              mode={type === "evenementiel" ? "evenementiel" : "investissement"}
-              initial={budgetRows}
-              canEdit={canEdit && !fige}
-            />
-            {type === "investissement" && (
-              <PlanFinancement
-                projectId={id}
-                serverPlan={serverPlan}
-                lignes={budgetRows}
-                subventions={subventions}
-                tauxFctva={settings.taux_fctva}
-                canEdit={canEdit && !fige}
-                initial={{
-                  emprunt_prevu: extC.emprunt_prevu ?? null,
-                  autofinancement_invest: extC.autofinancement_invest ?? null,
-                  autofinancement_fonct: extC.autofinancement_fonct ?? null,
-                  autofinancement_assume: !!extC.autofinancement_assume,
-                  autofinancement_assume_par_nom: assumePar,
-                  autofinancement_assume_le: extC.autofinancement_assume_le ?? null,
-                }}
-              />
-            )}
-          </>
+          <BudgetEtPlan
+            budget={{
+              projectId: id,
+              mode: type === "evenementiel" ? "evenementiel" : "investissement",
+              initial: budgetRows,
+              canEdit: canEdit && !fige,
+            }}
+            plan={type !== "investissement" ? null : {
+              projectId: id,
+              serverPlan,
+              lignes: budgetRows,
+              subventions,
+              tauxFctva: settings.taux_fctva,
+              canEdit: canEdit && !fige,
+              initial: {
+                emprunt_prevu: extC.emprunt_prevu ?? null,
+                autofinancement_invest: extC.autofinancement_invest ?? null,
+                autofinancement_fonct: extC.autofinancement_fonct ?? null,
+                autofinancement_assume: !!extC.autofinancement_assume,
+                autofinancement_assume_par_nom: assumePar,
+                autofinancement_assume_le: extC.autofinancement_assume_le ?? null,
+              },
+            }}
+          />
         )}
 
         {current === "financeurs" && (
