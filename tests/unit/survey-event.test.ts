@@ -5,6 +5,7 @@ import {
   eventEnd,
   eventIsConfigured,
   eventIsPast,
+  formatDateCloture,
   formatEventDate,
   googleCalendarUrl,
   hasLocation,
@@ -111,6 +112,21 @@ describe("formatEventDate", () => {
 
   it("retourne une chaîne vide sans date de début", () => {
     expect(formatEventDate({ enabled: true })).toBe("");
+  });
+});
+
+describe("formatDateCloture", () => {
+  it("affiche le jour saisi quel que soit le fuseau (serveur UTC, navigateur Paris)", () => {
+    const fuseau = process.env.TZ;
+    try {
+      for (const tz of ["UTC", "Europe/Paris", "America/Los_Angeles"]) {
+        process.env.TZ = tz;
+        expect(formatDateCloture("2027-01-09T23:59:00+00:00")).toBe("9 janvier 2027");
+      }
+    } finally {
+      if (fuseau === undefined) delete process.env.TZ;
+      else process.env.TZ = fuseau;
+    }
   });
 });
 

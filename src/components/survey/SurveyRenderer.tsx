@@ -18,7 +18,7 @@ import {
   EMOJI_TO_ICON_NAME,
 } from "./icon-library";
 import EventCard from "./EventCard";
-import { eventIsConfigured } from "@/lib/survey-event";
+import { eventIsConfigured, formatDateCloture } from "@/lib/survey-event";
 
 // ═══════════════════════════════════════════════════
 // SURVEY RENDERER — Flow UX (une question / un écran)
@@ -874,11 +874,7 @@ export default function SurveyRenderer({
                     <span className="civiq-flow-welcome-meta-item">
                       <CalendarDays size={14} aria-hidden />{" "}
                       {isEvent ? "Inscriptions jusqu'au" : "Jusqu'au"}{" "}
-                      {new Date(endsAt).toLocaleDateString("fr-FR", {
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      })}
+                      {formatDateCloture(endsAt)}
                     </span>
                   )}
                 </div>
