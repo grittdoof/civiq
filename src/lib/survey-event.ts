@@ -108,6 +108,21 @@ export function formatEventDate(event: SurveyEvent): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/**
+ * Date de clôture d'un sondage (« 9 janvier 2027 »). `surveys.ends_at`
+ * garde l'heure murale saisie dans ses composantes UTC : sans fuseau
+ * explicite, le serveur (UTC) et le navigateur (Paris) affichent deux
+ * jours différents pour une clôture à 23:59 (erreur d'hydratation).
+ */
+export function formatDateCloture(endsAt: string): string {
+  return new Date(endsAt).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export function eventIsPast(event: SurveyEvent): boolean {
   const end = eventEnd(event);
   return Boolean(end && end.getTime() < Date.now());
